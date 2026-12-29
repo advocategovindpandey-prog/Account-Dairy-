@@ -98,7 +98,7 @@ function loginForm() {
     <label><input id="cK" type="checkbox" checked> मुझे लॉगिन रखें</label>
     <button class="g" id="cGo">Sign in</button><button id="cF">पासवर्ड भूल गए?</button><button id="cG">G  Google से Sign in</button>
     ${M ? '' : '<button id="cR">📝 नया रजिस्ट्रेशन (ऊपर ईमेल व पासवर्ड भरें)</button>'}
-    <button id="cL">🔗 ऐप लिंक शेयर</button><a href="../${APP_ROLE}.apk" download>📱 Android ऐप (APK) डाउनलोड</a>
+    <button id="cL">🔗 ऐप लिंक शेयर</button><a href="${APP_ROLE}.apk" download>📱 Android ऐप (APK) डाउनलोड</a>
     <button onclick="document.activeElement.blur(); this.closest('.lc').parentElement.style.display='none'">बंद करें, बिना लॉगिन चलाएँ</button>
     <small>${esc(localStorage.getItem(LS) || '')}</small>`);
   const email = () => toEmail($('cE').value);
@@ -242,7 +242,7 @@ async function panel() {
 let ver;
 async function checkUpdate() {
   try {
-    const t = await Promise.all(['index.html', '../cloud.js', '../config.js'].map(u => fetch(u, {cache: 'no-store'}).then(r => { if (!r.ok) throw 0; return r.text(); })));
+    const t = await Promise.all([APP_ROLE + '.html', 'cloud.js', 'config.js'].map(u => fetch(u, {cache: 'no-store'}).then(r => { if (!r.ok) throw 0; return r.text(); })));
     const now = t.join('');
     if (ver === undefined) ver = now;
     else if (now !== ver && !document.querySelector('dialog[open]')) location.reload();
