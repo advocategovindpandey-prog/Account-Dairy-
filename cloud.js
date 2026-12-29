@@ -13,7 +13,7 @@ if (!window.firebase) {
   if (localStorage.getItem('diary_team') === '1' && !M) say('एक बार इंटरनेट चालू करके ऐप खोलें'); else gate.style.display = 'none';
   return;
 }
-const RULES_TXT = "{\n  \"rules\": {\n    \"admins\": {\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\"\n      }\n    },\n    \"profile\": {\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\",\n        \".write\": \"auth != null && auth.uid === $uid\"\n      }\n    },\n    \"phones\": {\n      \"$m\": {\n        \".read\": true,\n        \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && newData.isString()))\",\n        \".validate\": \"$m.matches(/^[0-9]{10}$/) && newData.isString()\"\n      }\n    },\n    \"groupCodes\": {\n      \"$code\": {\n        \".read\": true,\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \".validate\": \"newData.isString()\"\n      }\n    },\n    \"requests\": {\n      \".read\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\",\n        \".write\": \"auth != null && (auth.uid === $uid && !data.exists() || root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && data.child('groupId').val() === root.child('users').child(auth.uid).child('group').val()))\",\n        \".validate\": \"newData.hasChildren(['name','email']) && newData.child('email').val() === auth.token.email || !newData.exists()\"\n      }\n    },\n    \"groups\": {\n      \"$gid\": {\n        \".read\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \"info\": {\n          \".read\": \"auth != null && root.child('users').child(auth.uid).child('group').val() === $gid\"\n        },\n        \"members\": {\n          \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('group').val() === $gid)\",\n          \"$uid\": {\n            \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid))\"\n          }\n        },\n        \"requests\": {\n          \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid))\",\n          \"$uid\": {\n            \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid) || (auth.uid === $uid && !data.exists() && newData.child('email').val() === auth.token.email))\"\n          }\n        }\n      }\n    },\n    \"gbooks\": {\n      \"$gid\": {\n        \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid))\",\n        \"meta\": {\n          \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\"\n        },\n        \"vouchers\": {\n          \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n          \"$id\": {\n            \".write\": \"auth != null && ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && root.child('users').child(auth.uid).child('editUntil').val() > now && ((!data.exists() && newData.exists() && root.child('users').child(auth.uid).child('add').val() === true) || (data.exists() && newData.exists() && root.child('users').child(auth.uid).child('edit').val() === true) || (data.exists() && !newData.exists() && root.child('users').child(auth.uid).child('del').val() === true)))\",\n            \".validate\": \"newData.isString()\"\n          }\n        }\n      }\n    },\n    \"glogs\": {\n      \"$gid\": {\n        \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid))\",\n        \"audit\": {\n          \"$id\": {\n            \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && (newData.child('createdBy').val() === auth.uid || newData.child('editedBy').val() === auth.uid || newData.child('deletedBy').val() === auth.uid || newData.child('restoredBy').val() === auth.uid)))\"\n          }\n        },\n        \"hist\": {\n          \"$id\": {\n            \"$pid\": {\n              \".write\": \"auth != null && (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && !data.exists() && newData.child('by').val() === auth.uid\"\n            }\n          }\n        },\n        \"trash\": {\n          \"$id\": {\n            \".write\": \"auth != null && (((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && !data.exists() && newData.exists() && newData.child('by').val() === auth.uid && root.child('users').child(auth.uid).child('del').val() === true) || (data.exists() && !newData.exists() && (root.child('admins').child(auth.uid).val() === true || ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && (data.child('by').val() === auth.uid || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(data.child('by').val()).child('group').val() === root.child('users').child(auth.uid).child('group').val()))))))\"\n          }\n        }\n      }\n    },\n    \"users\": {\n      \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin')\",\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\",\n        \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && data.child('role').val() === 'user' && (!newData.child('role').exists() || newData.child('role').val() === 'user') && data.child('group').val() === root.child('users').child(auth.uid).child('group').val() && newData.child('group').val() === data.child('group').val() && newData.child('expiresAt').val() <= root.child('users').child(auth.uid).child('expiresAt').val() && newData.child('editUntil').val() <= root.child('users').child(auth.uid).child('editUntil').val() && (!newData.child('add').val() || root.child('users').child(auth.uid).child('add').val() === true) && (!newData.child('edit').val() || root.child('users').child(auth.uid).child('edit').val() === true) && (!newData.child('del').val() || root.child('users').child(auth.uid).child('del').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'admin' && !data.exists() && newData.child('role').val() === 'user' && newData.child('group').val() === root.child('users').child(auth.uid).child('group').val() && newData.child('blocked').val() === false && newData.child('expiresAt').val() <= root.child('users').child(auth.uid).child('expiresAt').val() && newData.child('editUntil').val() <= root.child('users').child(auth.uid).child('editUntil').val() && (!newData.child('add').val() || root.child('users').child(auth.uid).child('add').val() === true) && (!newData.child('edit').val() || root.child('users').child(auth.uid).child('edit').val() === true) && (!newData.child('del').val() || root.child('users').child(auth.uid).child('del').val() === true)))\",\n        \"lastLogin\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).exists()\"\n        },\n        \"loginCount\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).exists()\",\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"name\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).exists()\",\n          \".validate\": \"newData.isString() && newData.val().length > 0 && newData.val().length <= 40\"\n        },\n        \"lastSeen\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).child('expiresAt').val() > now\"\n        }\n      }\n    },\n    \"book\": {\n      \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now && !root.child('users').child(auth.uid).child('group').exists()))\",\n      \"meta\": {\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\"\n      },\n      \"vouchers\": {\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \"$id\": {\n          \".write\": \"auth != null && (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && root.child('users').child(auth.uid).child('editUntil').val() > now && ((!data.exists() && newData.exists() && root.child('users').child(auth.uid).child('add').val() === true) || (data.exists() && newData.exists() && root.child('users').child(auth.uid).child('edit').val() === true) || (data.exists() && !newData.exists() && root.child('users').child(auth.uid).child('del').val() === true)))\",\n          \".validate\": \"newData.isString()\"\n        }\n      }\n    },\n    \"log\": {\n      \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now && !root.child('users').child(auth.uid).child('group').exists()))\",\n      \"audit\": {\n        \"$id\": {\n          \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && (newData.child('createdBy').val() === auth.uid || newData.child('editedBy').val() === auth.uid || newData.child('deletedBy').val() === auth.uid || newData.child('restoredBy').val() === auth.uid)))\"\n        }\n      },\n      \"hist\": {\n        \"$id\": {\n          \"$pid\": {\n            \".write\": \"auth != null && ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && !data.exists() && newData.child('by').val() === auth.uid\"\n          }\n        }\n      },\n      \"trash\": {\n        \"$id\": {\n          \".write\": \"auth != null && ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && !data.exists() && newData.exists() && newData.child('by').val() === auth.uid && root.child('users').child(auth.uid).child('del').val() === true) || (data.exists() && !newData.exists() && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && data.child('by').val() === auth.uid))))\"\n        }\n      }\n    }\n  }\n}";
+const RULES_TXT = "{\n  \"rules\": {\n    \"admins\": {\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\"\n      }\n    },\n    \"profile\": {\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\",\n        \".write\": \"auth != null && auth.uid === $uid\"\n      }\n    },\n    \"phones\": {\n      \"$m\": {\n        \".read\": true,\n        \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && newData.isString()))\",\n        \".validate\": \"$m.matches(/^[0-9]{10}$/) && newData.isString()\"\n      }\n    },\n    \"groupCodes\": {\n      \"$code\": {\n        \".read\": true,\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \".validate\": \"newData.isString()\"\n      }\n    },\n    \"groupsPublic\": {\n      \".read\": true,\n      \"$gid\": {\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \".validate\": \"newData.hasChildren(['name','code'])\"\n      }\n    },\n    \"counters\": {\n      \"group\": {\n        \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin')\",\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \".validate\": \"newData.isNumber() && (!data.exists() || newData.val() == data.val() + 1)\"\n      },\n      \"user\": {\n        \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin')\",\n        \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin')\",\n        \".validate\": \"newData.isNumber() && (!data.exists() || newData.val() == data.val() + 1)\"\n      }\n    },\n    \"requests\": {\n      \".read\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\",\n        \".write\": \"auth != null && (auth.uid === $uid && !data.exists() || root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && data.child('groupId').val() === root.child('users').child(auth.uid).child('group').val()))\",\n        \".validate\": \"newData.hasChildren(['name','email']) && newData.child('email').val() === auth.token.email || !newData.exists()\"\n      }\n    },\n    \"groups\": {\n      \"$gid\": {\n        \".read\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \"info\": {\n          \".read\": \"auth != null && root.child('users').child(auth.uid).child('group').val() === $gid\"\n        },\n        \"members\": {\n          \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('group').val() === $gid)\",\n          \"$uid\": {\n            \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid))\"\n          }\n        },\n        \"requests\": {\n          \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid))\",\n          \"$uid\": {\n            \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid) || (auth.uid === $uid && !data.exists() && newData.child('email').val() === auth.token.email))\"\n          }\n        }\n      }\n    },\n    \"gbooks\": {\n      \"$gid\": {\n        \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid))\",\n        \"meta\": {\n          \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\"\n        },\n        \"vouchers\": {\n          \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n          \"$id\": {\n            \".write\": \"auth != null && ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && root.child('users').child(auth.uid).child('editUntil').val() > now && ((!data.exists() && newData.exists() && root.child('users').child(auth.uid).child('add').val() === true) || (data.exists() && newData.exists() && root.child('users').child(auth.uid).child('edit').val() === true) || (data.exists() && !newData.exists() && root.child('users').child(auth.uid).child('del').val() === true)))\",\n            \".validate\": \"newData.isString()\"\n          }\n        }\n      }\n    },\n    \"glogs\": {\n      \"$gid\": {\n        \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid))\",\n        \"audit\": {\n          \"$id\": {\n            \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && (newData.child('createdBy').val() === auth.uid || newData.child('editedBy').val() === auth.uid || newData.child('deletedBy').val() === auth.uid || newData.child('restoredBy').val() === auth.uid)))\"\n          }\n        },\n        \"hist\": {\n          \"$id\": {\n            \"$pid\": {\n              \".write\": \"auth != null && (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && !data.exists() && newData.child('by').val() === auth.uid\"\n            }\n          }\n        },\n        \"trash\": {\n          \"$id\": {\n            \".write\": \"auth != null && (((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && !data.exists() && newData.exists() && newData.child('by').val() === auth.uid && root.child('users').child(auth.uid).child('del').val() === true) || (data.exists() && !newData.exists() && (root.child('admins').child(auth.uid).val() === true || ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && (data.child('by').val() === auth.uid || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(data.child('by').val()).child('group').val() === root.child('users').child(auth.uid).child('group').val()))))))\"\n          }\n        }\n      }\n    },\n    \"users\": {\n      \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin')\",\n      \"$uid\": {\n        \".read\": \"auth != null && auth.uid === $uid\",\n        \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && data.child('role').val() === 'user' && (!newData.child('role').exists() || newData.child('role').val() === 'user') && data.child('group').val() === root.child('users').child(auth.uid).child('group').val() && newData.child('group').val() === data.child('group').val() && newData.child('expiresAt').val() <= root.child('users').child(auth.uid).child('expiresAt').val() && newData.child('editUntil').val() <= root.child('users').child(auth.uid).child('editUntil').val() && (newData.child('add').val() !== true || root.child('users').child(auth.uid).child('add').val() === true) && (newData.child('edit').val() !== true || root.child('users').child(auth.uid).child('edit').val() === true) && (newData.child('del').val() !== true || root.child('users').child(auth.uid).child('del').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'admin' && !data.exists() && newData.child('role').val() === 'user' && newData.child('group').val() === root.child('users').child(auth.uid).child('group').val() && newData.child('blocked').val() === false && newData.child('expiresAt').val() <= root.child('users').child(auth.uid).child('expiresAt').val() && newData.child('editUntil').val() <= root.child('users').child(auth.uid).child('editUntil').val() && (newData.child('add').val() !== true || root.child('users').child(auth.uid).child('add').val() === true) && (newData.child('edit').val() !== true || root.child('users').child(auth.uid).child('edit').val() === true) && (newData.child('del').val() !== true || root.child('users').child(auth.uid).child('del').val() === true)))\",\n        \"lastLogin\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).exists()\"\n        },\n        \"loginCount\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).exists()\",\n          \".validate\": \"newData.isNumber()\"\n        },\n        \"name\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).exists()\",\n          \".validate\": \"newData.isString() && newData.val().length > 0 && newData.val().length <= 40\"\n        },\n        \"lastSeen\": {\n          \".write\": \"auth != null && auth.uid === $uid && root.child('users').child($uid).child('expiresAt').val() > now\"\n        }\n      }\n    },\n    \"book\": {\n      \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now && !root.child('users').child(auth.uid).child('group').exists()))\",\n      \"meta\": {\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\"\n      },\n      \"vouchers\": {\n        \".write\": \"auth != null && root.child('admins').child(auth.uid).val() === true\",\n        \"$id\": {\n          \".write\": \"auth != null && (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && root.child('users').child(auth.uid).child('editUntil').val() > now && ((!data.exists() && newData.exists() && root.child('users').child(auth.uid).child('add').val() === true) || (data.exists() && newData.exists() && root.child('users').child(auth.uid).child('edit').val() === true) || (data.exists() && !newData.exists() && root.child('users').child(auth.uid).child('del').val() === true)))\",\n          \".validate\": \"newData.isString()\"\n        }\n      }\n    },\n    \"log\": {\n      \".read\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now && !root.child('users').child(auth.uid).child('group').exists()))\",\n      \"audit\": {\n        \"$id\": {\n          \".write\": \"auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && (newData.child('createdBy').val() === auth.uid || newData.child('editedBy').val() === auth.uid || newData.child('deletedBy').val() === auth.uid || newData.child('restoredBy').val() === auth.uid)))\"\n        }\n      },\n      \"hist\": {\n        \"$id\": {\n          \"$pid\": {\n            \".write\": \"auth != null && ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && !data.exists() && newData.child('by').val() === auth.uid\"\n          }\n        }\n      },\n      \"trash\": {\n        \"$id\": {\n          \".write\": \"auth != null && ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && !data.exists() && newData.exists() && newData.child('by').val() === auth.uid && root.child('users').child(auth.uid).child('del').val() === true) || (data.exists() && !newData.exists() && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && data.child('by').val() === auth.uid))))\"\n        }\n      }\n    }\n  }\n}";
 const fb = firebase.initializeApp(FIREBASE_CONFIG, APP_ROLE);
 const auth = fb.auth(), db = fb.database();
 
@@ -343,27 +343,38 @@ function loginForm() {
 }
 
 /* नया आवेदन: ईमेल, पासवर्ड, नाम, मोबाइल और ग्रुप नंबर। मंज़ूरी ग्रुप एडमिन या Master देगा */
-function applyForm() {
+/* ---------- ID और ग्रुप की सूची ---------- */
+const nextCode = async (counter, width, prefix) => {
+  const r = await db.ref('counters/' + counter).transaction(n => (n || 0) + 1);
+  if (!r.committed) throw {code: 'counter', message: 'ID नहीं बन पाई, दोबारा कोशिश करें'};
+  return prefix + String(r.snapshot.val()).padStart(width, '0');
+};
+const groupOptions = async (selected) => {
+  const g = (await db.ref('groupsPublic').once('value')).val() || {};
+  return Object.entries(g).sort((a, b) => String(a[1].code).localeCompare(String(b[1].code)))
+    .map(([id, x]) => `<option value="${esc(id)}" ${selected === id ? 'selected' : ''}>${esc(x.code)} · ${esc(x.name)}</option>`).join('');
+};
+
+
+async function applyForm() {
+  const opts = await groupOptions();
   card(`<h3>ग्रुप में आवेदन</h3>
     <input id="fN" placeholder="आपका नाम">
     <input id="fE" type="email" autocapitalize="none" placeholder="ईमेल (लॉगिन और रीसेट के लिए)">
     <input id="fP" type="password" placeholder="पासवर्ड (कम से कम 6)">
     <input id="fM" type="tel" inputmode="numeric" maxlength="10" placeholder="मोबाइल नंबर (10 अंक)">
-    <input id="fG" inputmode="numeric" maxlength="6" placeholder="ग्रुप नंबर (6 अंक)">
+    <label>ग्रुप चुनें</label><select id="fG" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px">${opts || '<option value="">कोई ग्रुप नहीं</option>'}</select>
     <button class="g" id="fGo">आवेदन भेजें</button>
     <button id="fBack">← वापस लॉगिन</button>`);
   $('fBack').onclick = loginForm;
   $('fGo').onclick = async () => {
-    const name = $('fN').value.trim(), email = clean($('fE').value), pw = $('fP').value, mob = digits($('fM').value), code = digits($('fG').value);
+    const name = $('fN').value.trim(), email = clean($('fE').value), pw = $('fP').value, mob = digits($('fM').value), gid = $('fG').value;
     if (!name) return msg('नाम लिखें');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg('सही ईमेल लिखें');
     if (pw.length < 6) return msg('पासवर्ड कम से कम 6 अक्षर का रखें');
     if (mob && !/^\d{10}$/.test(mob)) return msg('मोबाइल नंबर 10 अंक का लिखें');
-    if (!/^\d{6}$/.test(code)) return msg('ग्रुप नंबर 6 अंक का लिखें');
+    if (!gid) return msg('ग्रुप चुनें');
     try {
-      const gs = await db.ref('groupCodes/' + code).once('value');
-      if (!gs.exists()) throw {code: 'no-group'};
-      const gid = gs.val();
       const c = await auth.createUserWithEmailAndPassword(email, pw);
       const r = {name, email, mobile: mob, groupId: gid, at: Date.now()};
       await db.ref().update({['groups/' + gid + '/requests/' + c.user.uid]: {name, email, mobile: mob, at: r.at}, ['requests/' + c.user.uid]: r});
@@ -372,6 +383,7 @@ function applyForm() {
     } catch (e) { fail(e); }
   };
 }
+
 function verifyScreen(u) {
   card(`<h3>ईमेल वेरिफ़ाई करें</h3><p>${esc(u.email)} पर आए लिंक को दबाएँ। लिंक न मिले तो Spam देखें या दोबारा भेजें।</p>
     <button class="g" id="vOk">मैंने वेरिफ़ाई कर लिया</button><button id="vRe">लिंक दोबारा भेजें</button><button onclick="cloudOut()">लॉगआउट</button>`);
@@ -379,6 +391,7 @@ function verifyScreen(u) {
   $('vRe').onclick = () => u.sendEmailVerification().then(() => msg('लिंक भेज दिया', true)).catch(fail);
 }
 /* जिसका खाता है पर यूज़र-प्रोफ़ाइल नहीं: उसकी आवेदन-स्थिति दिखे */
+
 async function applyScreen() {
   let r = null;
   try { r = (await db.ref('requests/' + me.uid).once('value')).val(); } catch (e) {}
@@ -388,22 +401,20 @@ async function applyScreen() {
     $('aRe').onclick = () => location.reload();
     return;
   }
-  card(`<h3>ग्रुप नंबर से आवेदन करें</h3>
-    <input id="aG" inputmode="numeric" maxlength="6" placeholder="ग्रुप नंबर (6 अंक)">
+  const opts = await groupOptions();
+  card(`<h3>ग्रुप चुनकर आवेदन करें</h3>
+    <label>ग्रुप चुनें</label><select id="aG" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:12px;font-size:16px">${opts || '<option value="">कोई ग्रुप नहीं</option>'}</select>
     <input id="aN" placeholder="आपका नाम"><input id="aM" type="tel" inputmode="numeric" placeholder="मोबाइल नंबर (10 अंक)">
     <button class="g" id="aGo">अनुरोध भेजें</button><button onclick="cloudOut()">लॉगआउट</button>`);
   $('aGo').onclick = async () => {
-    const code = digits($('aG').value), name = $('aN').value.trim(), mob = digits($('aM').value);
+    const gid = $('aG').value, name = $('aN').value.trim(), mob = digits($('aM').value);
     if (!name) return msg('नाम लिखें');
-    if (!/^\d{6}$/.test(code)) return msg('ग्रुप नंबर 6 अंक का लिखें');
+    if (!gid) return msg('ग्रुप चुनें');
     try {
-      const gs = await db.ref('groupCodes/' + code).once('value');
-      if (!gs.exists()) throw {code: 'no-group'};
-      const gid = gs.val();
       await db.ref().update({['groups/' + gid + '/requests/' + me.uid]: {name, email: me.email, mobile: mob, at: Date.now()},
         ['requests/' + me.uid]: {name, email: me.email, mobile: mob, groupId: gid, at: Date.now()}});
       location.reload();
-    } catch (e) { msg(ERR[e.code] || e.message); }
+    } catch (e) { msg(e.message); }
   };
 }
 
@@ -469,10 +480,12 @@ function status() {
 }
 
 /* ---------- डैशबोर्ड का नाम-बॉक्स ---------- */
+
 function idText() {
-  if (M) return 'Master ID: ' + (me ? me.email || me.uid : '');
-  return 'ID (ईमेल): ' + ((prof && prof.email) || (me && me.email) || '') + (prof && prof.mobile ? ' · मोबाइल: ' + prof.mobile : '') + (isAdmin() ? ' · एडमिन' : '') + (inGroup() ? ' · ग्रुप ' + prof.group : '');
+  if (M) return 'ID: AC000 · ' + (me ? me.email || me.uid : '');
+  return 'ID: ' + ((prof && prof.code) || '—') + ' · ' + ((prof && prof.email) || (me && me.email) || '') + (prof && prof.mobile ? ' · मोबाइल: ' + prof.mobile : '') + (isAdmin() ? ' · एडमिन' : '') + (inGroup() ? ' · ग्रुप ' + (prof.groupCode || prof.group) : '');
 }
+
 function nameBar() {
   const wrap = document.querySelector('.dash-wrap');
   let bar = document.getElementById('cNameBar');
@@ -813,9 +826,12 @@ function printUser(x, id, act, gi) {
 }
 
 /* नया यूज़र (Master) */
-function tabCreate() {
+async function tabCreate() {
+  const opts = await groupOptions();
   B().innerHTML = `<h3>➕ नया यूज़र</h3>
-    <div class="sec">नया यूज़र मुख्य खाते में बनेगा। ग्रुप के सदस्य ग्रुप नंबर से आवेदन करेंगे, या एडमिन/Master उन्हें ग्रुप में जोड़ेगा।</div>
+    <div class="sec">यूज़र को ग्रुप चुनकर बनाएँ। ID अपने-आप बनेगी और कभी दोबारा इस्तेमाल नहीं होगी।</div>
+    <label>ग्रुप चुनें</label>
+    <select id="nGroup"><option value="">मुख्य खाता (Master)</option>${opts}</select>
     <label>नाम</label><input id="nN" placeholder="यूज़र का नाम">
     <label>ईमेल (ज़रूरी, पासवर्ड रीसेट इसी पर जाएगा)</label><input id="nE" type="email" autocapitalize="none" placeholder="name@gmail.com">
     <label>मोबाइल नंबर (10 अंक, लॉगिन के लिए)</label><input id="nM" type="tel" inputmode="numeric" maxlength="10" placeholder="9876543210">
@@ -827,7 +843,7 @@ function tabCreate() {
     <div class="rowb"><button class="bt g" id="nGo" type="button">बनाएँ</button></div>`;
   const err = t => { $('nErr').textContent = t; };
   $('nGo').onclick = async () => {
-    const name = $('nN').value.trim(), email = clean($('nE').value), mob = digits($('nM').value), pw = $('nP').value;
+    const name = $('nN').value.trim(), email = clean($('nE').value), mob = digits($('nM').value), pw = $('nP').value, gid = $('nGroup').value;
     if (!name) return err('नाम लिखें');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('सही ईमेल लिखें (User ID नहीं चलेगी)');
     if (mob && !/^\d{10}$/.test(mob)) return err('मोबाइल नंबर 10 अंक का होना चाहिए');
@@ -835,17 +851,23 @@ function tabCreate() {
     try {
       if (mob) { const s = await db.ref('phones/' + mob).once('value'); if (s.exists()) return err('यह मोबाइल पहले से किसी यूज़र को जुड़ा है'); }
       err('बन रहा है…');
+      const code = await nextCode('user', 7, 'AC');
       const maker = firebase.apps.find(a => a.name === 'maker') || firebase.initializeApp(FIREBASE_CONFIG, 'maker');
       await maker.auth().setPersistence(firebase.auth.Auth.Persistence.NONE);
       const c = await maker.auth().createUserWithEmailAndPassword(email, pw);
-      await db.ref('users/' + c.user.uid).set({
-        name, email, createdAt: Date.now(), lastLogin: 0, lastSeen: 0, loginCount: 0,
-        ...(mob ? {mobile: mob} : {}), ...timeFields('n'), ...readPerms('n')
-      });
-      if (mob) await db.ref('phones/' + mob).set(email);
+      const up = {
+        ['users/' + c.user.uid]: {
+          name, email, code, createdAt: Date.now(), lastLogin: 0, lastSeen: 0, loginCount: 0,
+          ...(mob ? {mobile: mob} : {}), ...(gid ? {group: gid, role: 'user'} : {}),
+          ...timeFields('n'), ...readPerms('n')
+        }
+      };
+      if (gid) up['groups/' + gid + '/members/' + c.user.uid] = name;
+      if (mob) up['phones/' + mob] = email;
+      await db.ref().update(up);
       await c.user.sendEmailVerification();
       await maker.auth().signOut();
-      alert('यूज़र बन गया। उसके ईमेल पर वेरिफ़िकेशन लिंक भेज दिया गया है।');
+      alert('यूज़र बन गया। ID: ' + code + '। उसके ईमेल पर वेरिफ़िकेशन लिंक भेज दिया गया है।');
       goTab('list');
     } catch (e) { err(e.code && ERR[e.code] ? ERR[e.code] : (e.message || 'कुछ गड़बड़ हुई')); }
   };
@@ -904,8 +926,9 @@ async function showApprove(uid, gid, r) {
     const tf = timeFields('a');
     if (!tf.expiresAt) return $('apErr').textContent = 'एक्सेस की तारीख चुनें';
     try {
+      const code = await nextCode('user', 7, 'AC');
       const up = {
-        ['users/' + uid]: {name: r.name, email: r.email, createdAt: Date.now(), lastLogin: 0, lastSeen: 0, loginCount: 0,
+        ['users/' + uid]: {name: r.name, email: r.email, code, createdAt: Date.now(), lastLogin: 0, lastSeen: 0, loginCount: 0,
           group: gid, role: 'user', ...(mob ? {mobile: mob} : {}), ...tf, ...pr, blocked: false},
         ['groups/' + gid + '/members/' + uid]: r.name,
         ['groups/' + gid + '/requests/' + uid]: null,
@@ -913,7 +936,7 @@ async function showApprove(uid, gid, r) {
       };
       if (mob) up['phones/' + mob] = r.email;
       await db.ref().update(up);
-      alert('मंज़ूर हो गया। सदस्य ग्रुप में जुड़ गया।'); goTab('req');
+      alert('मंज़ूर हो गया। ID: ' + code); goTab('req');
     } catch (e) { $('apErr').textContent = e.message; }
   };
 }
@@ -931,6 +954,10 @@ async function tabGroups() {
   B().innerHTML = '<p>लोड हो रहा है…</p>';
   const [gs, users] = await Promise.all([groupsAll(), db.ref('users').once('value').then(s => s.val() || {})]);
   const groups = Object.entries(gs);
+  // पुराने ग्रुप भी आवेदन की सूची में दिखें
+  const pub = {};
+  groups.forEach(([gid, gr]) => { if (gr.info) pub['groupsPublic/' + gid] = {name: gr.info.name || gid, code: gr.info.code || gid}; });
+  if (Object.keys(pub).length) db.ref().update(pub).catch(() => {});
   const eligibleAdmins = Object.entries(users).filter(([, x]) => !x.group && x.role !== 'admin');
   B().innerHTML = `
     <div class="sec"><b>नियम:</b> हर ग्रुप का अलग डेटा और अलग ग्रुप नंबर है। एडमिन Master बनाता है। एडमिन की तारीख Master तय करेगा। एडमिन अपने सदस्यों को उसी सीमा तक तारीख और अधिकार दे सकता है।</div>
@@ -951,7 +978,7 @@ async function tabGroups() {
     if (!adminUid) return $('gErr').textContent = 'एडमिन चुनें';
     if (!$('gX').value) return $('gErr').textContent = 'एडमिन की तारीख चुनें';
     const gid = 'g' + Date.now().toString(36);
-    const code = String(100000 + Math.floor(Math.random() * 900000));
+    const code = await nextCode('group', 3, 'AC');
     const ax = users[adminUid] || {};
     try {
       const meta = metaNow();
@@ -959,6 +986,7 @@ async function tabGroups() {
         ['groups/' + gid + '/info']: {name, code, adminUid, adminName: ax.name || '', createdAt: Date.now()},
         ['groups/' + gid + '/members/' + adminUid]: ax.name || '',
         ['groupCodes/' + code]: gid,
+        ['groupsPublic/' + gid]: {name, code},
         ['gbooks/' + gid + '/meta']: meta,
         ['users/' + adminUid + '/role']: 'admin',
         ['users/' + adminUid + '/group']: gid,
