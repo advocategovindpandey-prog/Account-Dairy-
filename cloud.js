@@ -242,7 +242,7 @@ async function panel() {
 let ver;
 async function checkUpdate() {
   try {
-    const t = await Promise.all([APP_ROLE + '.html', 'cloud.js', 'config.js'].map(u => fetch(u, {cache: 'no-store'}).then(r => { if (!r.ok) throw 0; return r.text(); })));
+    const t = await Promise.all([APP_ROLE + '.html', 'cloud.js'].map(u => fetch(u, {cache: 'no-store'}).then(r => { if (!r.ok) throw 0; return r.text(); })));
     const now = t.join('');
     if (ver === undefined) ver = now;
     else if (now !== ver && !document.querySelector('dialog[open]')) location.reload();
