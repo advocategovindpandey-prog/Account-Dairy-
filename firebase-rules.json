@@ -1,28 +1,147 @@
 {
   "rules": {
-    "admins": { "$uid": { ".read": "auth != null && auth.uid === $uid" } },
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "profile": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "phones": {
+      "$m": {
+        ".read": true,
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && newData.isString()))",
+        ".validate": "$m.matches(/^[0-9]{10}$/) && newData.isString()"
+      }
+    },
+    "groupCodes": {
+      "$code": {
+        ".read": true,
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        ".validate": "newData.isString()"
+      }
+    },
     "requests": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$uid": {
-        ".write": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
-        ".validate": "newData.hasChildren(['name','email']) && newData.child('email').val() === auth.token.email"
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (auth.uid === $uid && !data.exists() || root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && data.child('groupId').val() === root.child('users').child(auth.uid).child('group').val()))",
+        ".validate": "newData.hasChildren(['name','email']) && newData.child('email').val() === auth.token.email || !newData.exists()"
+      }
+    },
+    "groups": {
+      "$gid": {
+        ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "info": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('group').val() === $gid"
+        },
+        "members": {
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('group').val() === $gid)",
+          "$uid": {
+            ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid))"
+          }
+        },
+        "requests": {
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid))",
+          "$uid": {
+            ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(auth.uid).child('group').val() === $gid) || (auth.uid === $uid && !data.exists() && newData.child('email').val() === auth.token.email))"
+          }
+        }
+      }
+    },
+    "gbooks": {
+      "$gid": {
+        ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid))",
+        "meta": {
+          ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
+        },
+        "vouchers": {
+          ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+          "$id": {
+            ".write": "auth != null && ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && root.child('users').child(auth.uid).child('editUntil').val() > now && ((!data.exists() && newData.exists() && root.child('users').child(auth.uid).child('add').val() === true) || (data.exists() && newData.exists() && root.child('users').child(auth.uid).child('edit').val() === true) || (data.exists() && !newData.exists() && root.child('users').child(auth.uid).child('del').val() === true)))",
+            ".validate": "newData.isString()"
+          }
+        }
+      }
+    },
+    "glogs": {
+      "$gid": {
+        ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid))",
+        "audit": {
+          "$id": {
+            ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && (newData.child('createdBy').val() === auth.uid || newData.child('editedBy').val() === auth.uid || newData.child('deletedBy').val() === auth.uid || newData.child('restoredBy').val() === auth.uid)))"
+          }
+        },
+        "hist": {
+          "$id": {
+            "$pid": {
+              ".write": "auth != null && (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && !data.exists() && newData.child('by').val() === auth.uid"
+            }
+          }
+        },
+        "trash": {
+          "$id": {
+            ".write": "auth != null && (((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && !data.exists() && newData.exists() && newData.child('by').val() === auth.uid && root.child('users').child(auth.uid).child('del').val() === true) || (data.exists() && !newData.exists() && (root.child('admins').child(auth.uid).val() === true || ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && root.child('users').child(auth.uid).child('group').val() === $gid) && (data.child('by').val() === auth.uid || (root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('users').child(data.child('by').val()).child('group').val() === root.child('users').child(auth.uid).child('group').val()))))))"
+          }
+        }
       }
     },
     "users": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin')",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (root.child('users').child(auth.uid).child('role').val() === 'admin' && data.child('role').val() === 'user' && (!newData.child('role').exists() || newData.child('role').val() === 'user') && data.child('group').val() === root.child('users').child(auth.uid).child('group').val() && newData.child('group').val() === data.child('group').val() && newData.child('expiresAt').val() <= root.child('users').child(auth.uid).child('expiresAt').val() && newData.child('editUntil').val() <= root.child('users').child(auth.uid).child('editUntil').val() && (newData.child('add').val() !== true || root.child('users').child(auth.uid).child('add').val() === true) && (newData.child('edit').val() !== true || root.child('users').child(auth.uid).child('edit').val() === true) && (newData.child('del').val() !== true || root.child('users').child(auth.uid).child('del').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'admin' && !data.exists() && newData.child('role').val() === 'user' && newData.child('group').val() === root.child('users').child(auth.uid).child('group').val() && newData.child('blocked').val() === false && newData.child('expiresAt').val() <= root.child('users').child(auth.uid).child('expiresAt').val() && newData.child('editUntil').val() <= root.child('users').child(auth.uid).child('editUntil').val() && (newData.child('add').val() !== true || root.child('users').child(auth.uid).child('add').val() === true) && (newData.child('edit').val() !== true || root.child('users').child(auth.uid).child('edit').val() === true) && (newData.child('del').val() !== true || root.child('users').child(auth.uid).child('del').val() === true)))",
+        "lastLogin": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child($uid).exists()"
+        },
+        "loginCount": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child($uid).exists()",
+          ".validate": "newData.isNumber()"
+        },
+        "name": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child($uid).exists()",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "lastSeen": {
+          ".write": "auth != null && auth.uid === $uid && root.child('users').child($uid).child('expiresAt').val() > now"
+        }
       }
     },
     "book": {
-      ".read": "(auth != null && root.child('admins').child(auth.uid).val() === true) || (auth != null && (auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now)",
-      "meta": { ".write": "auth != null && root.child('admins').child(auth.uid).val() === true" },
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now && !root.child('users').child(auth.uid).child('group').exists()))",
+      "meta": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
+      },
       "vouchers": {
         ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
         "$id": {
-          ".write": "auth != null && (auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now && root.child('users').child(auth.uid).child('editUntil').val() > now && ((!data.exists() && newData.exists() && root.child('users').child(auth.uid).child('add').val() === true) || (data.exists() && newData.exists() && root.child('users').child(auth.uid).child('edit').val() === true) || (data.exists() && !newData.exists() && root.child('users').child(auth.uid).child('del').val() === true))",
+          ".write": "auth != null && (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && root.child('users').child(auth.uid).child('editUntil').val() > now && ((!data.exists() && newData.exists() && root.child('users').child(auth.uid).child('add').val() === true) || (data.exists() && newData.exists() && root.child('users').child(auth.uid).child('edit').val() === true) || (data.exists() && !newData.exists() && root.child('users').child(auth.uid).child('del').val() === true)))",
           ".validate": "newData.isString()"
+        }
+      }
+    },
+    "log": {
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now && !root.child('users').child(auth.uid).child('group').exists()))",
+      "audit": {
+        "$id": {
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && (newData.child('createdBy').val() === auth.uid || newData.child('editedBy').val() === auth.uid || newData.child('deletedBy').val() === auth.uid || newData.child('restoredBy').val() === auth.uid)))"
+        }
+      },
+      "hist": {
+        "$id": {
+          "$pid": {
+            ".write": "auth != null && ((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && !data.exists() && newData.child('by').val() === auth.uid"
+          }
+        }
+      },
+      "trash": {
+        "$id": {
+          ".write": "auth != null && ((((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && !data.exists() && newData.exists() && newData.child('by').val() === auth.uid && root.child('users').child(auth.uid).child('del').val() === true) || (data.exists() && !newData.exists() && (root.child('admins').child(auth.uid).val() === true || (((auth.token.email_verified === true || auth.token.email.endsWith('@diary.app')) && root.child('users').child(auth.uid).child('blocked').val() === false && root.child('users').child(auth.uid).child('expiresAt').val() > now) && !root.child('users').child(auth.uid).child('group').exists() && data.child('by').val() === auth.uid))))"
         }
       }
     }
