@@ -92,7 +92,7 @@ const CSS = `
 .cfull button.d{background:#fff;color:#b91c1c;border-color:#b91c1c}
 .cfull button.g{background:#eab840;color:#102a4c;border-color:#eab840;font-weight:700}
 .cfull button:disabled{opacity:.5}
-.cfull .ci{background:#fff;border:1px solid #dbe4ee;border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.6;margin:8px 0}
+.cfull .ci{background:#fff;border:1px solid #dbe4ee;border-left:4px solid #e0a92e;border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.6;margin:8px 0}
 .cfull .sec{background:#fff;border:1px solid #dbe4ee;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:15px;line-height:1.6}
 .cfull .sec b{color:#081e5a}
 .cfull .cs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
@@ -259,6 +259,7 @@ function syncText() {
   return '🟢 सिंक ठीक है';
 }
 function updateSync() {
+  sideOut();
   const col = !connected ? '#dc2626' : pendingCount() ? '#f97316' : '#16a34a';
   ['cNameBar', 'cBadge'].forEach(i => { const x = $(i); if (x) x.style.border = '3px solid ' + col; });
   const el = $('cnbSync'); if (el) el.textContent = syncText();
@@ -311,14 +312,26 @@ db.ref('public/brand').on('value', s => {
 const THEMES = {navy: '#081e5a', green: '#064e3b', maroon: '#5c0f1f', black: '#111827'};
 const rgba = (h, a) => `rgba(${[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',')},${a})`;
 const photoBox = b => `<div style="width:110px;height:110px;flex:none;overflow:hidden;border-radius:22px;margin:0 auto"><img id="pv" src="${esc(b.photo || 'icon-192.png')}" style="width:100%;height:100%;object-fit:cover;object-position:${+(b.px ?? 50)}% ${+(b.py ?? 50)}%;transform:scale(${+(b.zoom || 1)})"></div>`;
-const brandHead = () => `${photoBox(BR)}<h2 style="margin:0">${esc(BR.heading || 'Govind Account Diary')}</h2>${['welcome', 'tagline'].map(k => BR[k] ? `<div>${esc(BR[k])}</div>` : '').join('')}`;
+const brandHead = () => {
+  const c = THEMES[BR.theme] || THEMES.navy, v = rgba(c, BR.wm ? 1 - (+BR.wmPct || 0) / 100 : 1);
+  return `<div style="background:linear-gradient(${v},${v})${BR.wm ? `,url('${BR.wm}') center/cover` : ''};background-color:${c};color:#fff;padding:26px 14px 56px;text-align:center">
+  <div style="width:116px;margin:0 auto 14px;border:3px solid #d4a53a;border-radius:25px">${photoBox(BR)}</div>
+  <h2 style="margin:0;font-size:27px">${esc(BR.heading || 'Govind Account Diary')}</h2>${['welcome', 'tagline'].map(k => BR[k] ? `<div>${esc(BR[k])}</div>` : '').join('')}${BR.mobile ? `<div>📞 ${esc(BR.mobile)}</div>` : ''}</div>`;
+};
 const brandFoot = () => `<small>${['mobile', 'email', 'website', 'address'].map(k => BR[k] ? esc(BR[k]) : '').filter(Boolean).join(' · ')}</small>`;
-function paint() {
-  const c = THEMES[BR.theme] || THEMES.navy, v = rgba(c, 1 - (+BR.wmPct || 0) / 100);
-  gate.style.background = BR.wm ? `linear-gradient(${v},${v}),url("${BR.wm}") center/cover ${c}` : c;
+function paint() { gate.style.background = THEMES[BR.theme] || THEMES.navy; }
+const card = h => (paint(), say(`<style>.lw{align-self:stretch;flex:none;margin:-24px;padding:12px;min-height:100%;background:#eef2f8;color:#102a4c}.lc{position:relative;background:#fff;color:#102a4c;border-radius:24px;padding:24px 22px;max-width:420px;margin:-36px auto 0;text-align:left;box-shadow:0 10px 30px #0002}.lc input:not([type=checkbox]),.lc select,.lc button,.lc a,.lc summary{display:block;width:100%;box-sizing:border-box;padding:14px;margin:8px 0;border:1.5px solid #cbd5e1;border-radius:13px;background:#fff;color:#102a4c;font-size:16px;text-align:center;font-weight:600;text-decoration:none}.lc input:not([type=checkbox]){text-align:left;font-weight:400}.lc .g{background:linear-gradient(#f8d877,#e0a92e);border:0}.lc summary{border-style:dashed}.lc #cF{border:0;text-decoration:underline}.or{text-align:center;color:#7b8aa3;margin:10px 0}</style>
+  <div class="lw">${brandHead()}<div class="lc">${h}<div id="cErr" role="alert" style="color:#b91c1c"></div></div><div style="text-align:center;font-size:13px;color:#52658a;margin-top:14px">${brandFoot()}<div>© ${esc(BR.heading || 'Govind Account Diary')}</div></div></div>`));
+function dressLogin() {
+  $('cE').insertAdjacentHTML('beforebegin', '<b>User ID / Email / Mobile</b>');
+  $('cE').insertAdjacentHTML('afterend', `<select id="cDom"><option value="">@ ईमेल डोमेन चुनें</option>${['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'rediffmail.com'].map(d => `<option>${d}</option>`).join('')}</select>`);
+  $('cDom').onchange = e => { const v = $('cE').value.split('@')[0].trim(); if (v && e.target.value) $('cE').value = v + '@' + e.target.value; e.target.value = ''; };
+  $('cP').insertAdjacentHTML('beforebegin', '<b>Password</b>');
+  $('cG').insertAdjacentHTML('beforebegin', '<div class="or">— or —</div>');
+  const url = location.href.split(/[?#]/)[0], text = encodeURIComponent((BR.heading || 'Govind Account Diary') + ' ' + url);
+  $('cL').outerHTML = `<details><summary>🔗 ऐप लिंक शेयर ▾</summary><a href="https://wa.me/?text=${text}" target="_blank" rel="noopener">WhatsApp</a><a href="sms:?body=${text}">SMS</a><button id="cCopy" type="button">लिंक कॉपी करें</button></details><div class="or">पहली बार आए हैं?</div>`;
+  $('cCopy').onclick = () => navigator.clipboard.writeText(url).then(() => msg('लिंक कॉपी हो गया', true), () => prompt('यह लिंक कॉपी करें', url));
 }
-const card = h => (paint(), say(`<style>.lc{background:#fff;color:#102a4c;border-radius:22px;padding:20px;max-width:420px;width:100%;margin:0 auto;box-sizing:border-box;text-align:left}.lc input:not([type=checkbox]),.lc button,.lc a{display:block;width:100%;box-sizing:border-box;padding:13px;margin:8px 0;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#102a4c;font-size:16px;text-align:center;text-decoration:none}.lc .g{background:#eab840;font-weight:700}</style>
-  ${brandHead()}<div class="lc">${h}<div id="cErr" role="alert" style="color:#b91c1c"></div></div>${brandFoot()}`));
 
 function loginForm() {
   card(`<h2>${esc(BR.signin || (M ? '👑 Master' : '👤 User') + ' लॉगिन')}</h2>
@@ -351,11 +364,8 @@ function loginForm() {
       msg('रीसेट लिंक भेज दिया गया है। Inbox और Spam दोनों देखें।', true);
     } catch (e) { fail(e); }
   };
+  dressLogin();
   if ($('cApp')) $('cApp').onclick = applyForm;
-  $('cL').onclick = () => {
-    const url = location.href.split(/[?#]/)[0];
-    navigator.share ? navigator.share({url}).catch(() => {}) : prompt('यह लिंक कॉपी करें', url);
-  };
   $('cClose').onclick = () => { document.activeElement.blur(); gate.style.display = 'none'; };
 }
 
@@ -457,6 +467,7 @@ function drag(el, tap) {
       el.style.top = clamp(d.t + dy, 0, document.documentElement.scrollHeight - el.offsetHeight) + 'px';
     }
   });
+  el.addEventListener('pointermove', () => sideOut());
   el.addEventListener('pointerup', () => {
     if (!d) return;
     if (mv) { const r = el.getBoundingClientRect(); try { localStorage.setItem(POS, JSON.stringify({x: r.left + scrollX, y: r.top + scrollY})); } catch (e) {} }
@@ -491,7 +502,35 @@ function idText() {
   if (M) return 'Master ID: ' + (me ? me.email || me.uid : '');
   return 'ID (ईमेल): ' + ((prof && prof.email) || (me && me.email) || '') + (prof && prof.mobile ? ' · मोबाइल: ' + prof.mobile : '') + (isAdmin() ? ' · एडमिन' : '') + (inGroup() ? ' · ग्रुप ' + prof.group : '');
 }
+const askOut = () => { const n = pendingCount(); if (confirm(n ? n + ' बदलाव अभी भेजे नहीं गए हैं। फिर भी लॉगआउट करें?' : 'लॉगआउट करें?')) cloudOut(); };
+function outBtn(parent, id) {
+  if (!parent) return;
+  let b = document.getElementById(id);
+  if (!me) { if (b) b.remove(); return; }
+  if (b && parent.lastElementChild === b) return;
+  if (!b) {
+    b = document.createElement('button'); b.id = id; b.type = 'button'; b.textContent = '🚪 लॉगआउट'; b.onclick = askOut;
+    b.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin:16px 0;padding:13px;border:0;border-radius:12px;background:#b91c1c;color:#fff;font:inherit;font-size:17px';
+  }
+  parent.appendChild(b);
+}
+function sideOut() {
+  const n = $('cBadge'); let o = $('cOut');
+  if (!n || !me) { if (o) o.remove(); return; }
+  if (!o) {
+    o = document.createElement('button'); o.id = 'cOut'; o.type = 'button'; o.textContent = '⏻'; o.title = 'लॉगआउट'; o.onclick = askOut;
+    o.style.cssText = 'position:absolute;z-index:9000;width:36px;height:36px;border-radius:50%;border:2px solid #fff;background:#b91c1c;color:#fff;font-size:18px;padding:0';
+    document.body.appendChild(o);
+  }
+  const right = n.offsetLeft + n.offsetWidth + 4;
+  o.style.left = (right + 36 <= innerWidth ? right : Math.max(0, n.offsetLeft - 40)) + 'px';
+  o.style.top = (n.offsetTop + 4) + 'px';
+}
 function nameBar() {
+  sideOut();
+  outBtn(document.querySelector('.dash-wrap'), 'cOutDash');
+  outBtn(document.getElementById('nav'), 'cOutNav');
+  if (M) return;
   const wrap = document.querySelector('.dash-wrap');
   let bar = document.getElementById('cNameBar');
   if (!wrap || !me) { if (bar) bar.remove(); return; }
@@ -643,8 +682,10 @@ function openFull(title, tabs, first) {
   TABS = tabs;
   f.innerHTML = `<div class="fh"><button class="fback" id="fBack" type="button">← डैशबोर्ड</button><b>${esc(title)}</b></div>
     <div class="ftabs">${Object.entries(tabs).map(([k, t]) => `<button type="button" data-t="${k}">${t[0]}</button>`).join('')}</div>
-    <div class="fbody" id="fBody"></div>`;
-  $('fBack').onclick = closeFull;
+    <div class="fbody" id="fBody"></div>
+    <div style="display:flex;gap:8px;flex:none;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:#e6edf6"><button class="bt" id="fBack2" type="button" style="flex:1">← डैशबोर्ड</button><button class="bt d" id="fOut" type="button" style="flex:1">🚪 लॉगआउट</button></div>`;
+  $('fBack').onclick = $('fBack2').onclick = closeFull;
+  $('fOut').onclick = askOut;
   f.querySelectorAll('[data-t]').forEach(b => b.onclick = () => goTab(b.dataset.t));
   if (!f.open) f.showModal();
   goTab(first);
@@ -1247,11 +1288,12 @@ async function tabSet() {
   const box = 'width:100%;box-sizing:border-box;padding:10px;margin:4px 0 10px';
   const txt = [['heading','Heading (नाम)'],['welcome','Welcome line'],['tagline','Tagline'],['signin','Sign-in box का शीर्षक'],['website','Website'],['email','Email'],['mobile','आवेदक को दिखने वाला मोबाइल'],['address','पता'],['apk','APK डाउनलोड लिंक (https://…)']];
   const rng = (k, n, min, max, step, v) => `<label>${n}<input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${d[k] ?? v}" style="width:100%"></label>`;
-  B().innerHTML = `<div class="ci"><label><input type="checkbox" id="sReg" ${d.regOpen === false ? '' : 'checked'}> नया रजिस्ट्रेशन खुला</label></div>
-    <div class="ci"><b>🖼 लॉगिन की फ़ोटो</b><input type="file" accept="image/*" id="sPh" style="${box}">${photoBox(d)}
+  B().innerHTML = `<div class="ci"><b>${esc(myName || 'Master')}</b> <span class="chip">Active</span><br>${esc(me.email)} · master</div>
+    <div class="ci" style="border:2px solid #16803c"><b>📝 नया रजिस्ट्रेशन / New Registration Control</b><br><small>टिक लगाएँ = नए आवेदन खुले। टिक हटाएँ = आवेदन बंद।</small><label><input type="checkbox" id="sReg" ${d.regOpen === false ? '' : 'checked'} style="width:auto"> Registration खुला</label></div>
+    <div class="ci"><b>🖼️ Login screen logo / photo</b><input type="file" accept="image/*" id="sPh" style="${box}">${photoBox(d)}
       ${rng('zoom','Zoom',1,3,.1,1)}${rng('px','बाएँ ↔ दाएँ',0,100,1,50)}${rng('py','ऊपर ↕ नीचे',0,100,1,50)}<button class="b o" id="sNoPh">फ़ोटो हटाएँ</button></div>
-    <div class="ci"><b>🌄 वॉटरमार्क</b><input type="file" accept="image/*" id="sWm" style="${box}">${rng('wmPct','कितना दिखे (%)',0,100,5,30)}<button class="b o" id="sNoWm">वॉटरमार्क हटाएँ</button></div>
-    <div class="ci">${txt.map(([k, n]) => `<label>${n}<input data-k="${k}" value="${esc(d[k] || '')}" style="${box}"></label>`).join('')}
+    <div class="ci"><b>🌄 वॉटरमार्क</b><input type="file" accept="image/*" id="sWm" style="${box}"><img id="wv" src="${esc(d.wm || '')}" alt="" style="width:100%;border-radius:10px;${d.wm ? '' : 'display:none'}">${rng('wmPct','कितना दिखे (%)',0,100,5,30)}<button class="b o" id="sNoWm">वॉटरमार्क हटाएँ</button></div>
+    <div class="ci"><b>✏️ Login page heading, contact & theme</b>${txt.map(([k, n]) => `<label>${n}<input data-k="${k}" value="${esc(d[k] || '')}" style="${box}"></label>`).join('')}
       <label>थीम<select data-k="theme" style="${box}">${Object.keys(THEMES).map(k => `<option ${d.theme === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label></div>
     <button class="b" id="sSave">💾 सब सेव करें</button> <button class="b o" id="sPw">📧 पासवर्ड रीसेट लिंक</button>`;
   B().querySelectorAll('[data-k]').forEach(el => el.oninput = () => {
@@ -1259,16 +1301,34 @@ async function tabSet() {
     const p = $('pv'); p.style.transform = `scale(${d.zoom || 1})`; p.style.objectPosition = `${d.px ?? 50}% ${d.py ?? 50}%`;
   });
   const pick = (id, k, max) => $(id).onchange = async e => {
-    try { d[k] = await shrink(e.target.files[0], max); if (k === 'photo') $('pv').src = d[k]; else if (!d.wmPct) d.wmPct = 30; }
+    try { d[k] = await shrink(e.target.files[0], max); if (k === 'photo') $('pv').src = d[k]; else { if (!d.wmPct) d.wmPct = 30; $('wv').src = d[k]; $('wv').style.display = ''; } }
     catch (x) { alert('यह फ़ोटो नहीं खुली'); }
   };
   pick('sPh', 'photo', 400); pick('sWm', 'wm', 900);
   $('sNoPh').onclick = () => { delete d.photo; $('pv').src = 'icon-192.png'; };
-  $('sNoWm').onclick = () => { delete d.wm; alert('अब सेव दबाएँ'); };
+  $('sNoWm').onclick = () => { delete d.wm; $('wv').style.display = 'none'; alert('अब सेव दबाएँ'); };
   $('sSave').onclick = () => {
     if (d.apk && !d.apk.startsWith('https://')) return alert('APK लिंक https:// से शुरू करें');
     d.regOpen = $('sReg').checked;
     db.ref('public/brand').set(d).then(() => alert('सेव हो गया')).catch(e => alert(e.message));
+  };
+  const pr = (await db.ref('profile/' + me.uid).once('value').catch(() => null))?.val() || {};
+  B().insertAdjacentHTML('afterbegin', `<div class="cnb" id="cNameBar"><div class="cnb-top"><span>👑 मास्टर का नाम</span><span id="cnbSync" class="cnb-sync"></span></div>
+      <div class="cnb-row"><input id="cnbName" maxlength="40"><button id="cnbSave" type="button">सेव</button></div><div class="cnb-id">${esc(idText())}</div></div>
+    <div class="ci"><b>🔑 मेरा लॉगिन</b><br>ईमेल: ${esc(me.email)}<label>लॉगिन के लिए मोबाइल नंबर (10 अंक)<input id="myMob" type="tel" maxlength="10" value="${esc(pr.mobile || '')}"></label>
+      <button class="bt" id="myMobSave" type="button">मोबाइल सेव करें</button><br><small>लॉगिन: ईमेल या यह मोबाइल नंबर + वही पासवर्ड, या Google बटन।</small></div>`);
+  $('cnbName').value = myName || ''; $('cnbSave').onclick = saveName; updateSync();
+  $('myMobSave').onclick = async () => {
+    const m = digits($('myMob').value);
+    if (!/^\d{10}$/.test(m)) return alert('10 अंक का नंबर लिखें');
+    if (!me.providerData.some(p => p.providerId === 'password')) alert('आपका खाता अभी सिर्फ़ Google से है। पासवर्ड बनाने के लिए "पासवर्ड रीसेट लिंक" दबाएँ।');
+    try {
+      const old = (await db.ref('phones/' + m).once('value')).val();
+      if (old && old !== me.email) return alert('यह नंबर किसी और खाते में है');
+      await db.ref('phones/' + m).set(me.email);
+      if (pr.mobile && pr.mobile !== m) await db.ref('phones/' + pr.mobile).remove();
+      await db.ref('profile/' + me.uid + '/mobile').set(m); pr.mobile = m; alert('सेव हो गया');
+    } catch (e) { alert(e.message); }
   };
   $('sPw').onclick = () => auth.sendPasswordResetEmail(me.email).then(() => alert('लिंक भेज दिया')).catch(e => alert(e.message));
 }
