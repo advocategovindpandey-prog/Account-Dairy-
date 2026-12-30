@@ -76,8 +76,8 @@ const CSS = `
 .cfull .fh{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:#081e5a;color:#fff}
 .cfull .fh b{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cfull .fback{background:#fff;color:#081e5a;border:0;border-radius:10px;padding:8px 12px;font-size:16px;font-weight:700;white-space:nowrap;flex:none}
-.cfull .ftabs{display:flex;gap:6px;overflow-x:auto;padding:8px;background:#e6edf6;flex:none}
-.cfull .ftabs button{flex:none;border:1px solid #b8c7d9;background:#fff;color:#102a4c;border-radius:20px;padding:8px 12px;font-size:15px}
+.cfull .ftabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:#e6edf6;flex:none}
+.cfull .ftabs button{border:1px solid #d5dfec;background:#fff;color:#102a4c;border-radius:12px;padding:8px 6px;font-size:14px;font-weight:600;box-shadow:0 2px 5px #0000000d}
 .cfull .ftabs button.on{background:#1f5f8b;color:#fff;border-color:#1f5f8b}
 .cfull .fbody{flex:1;overflow:auto;padding:12px;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch;overscroll-behavior:auto}
 .cfull h3{margin:6px 0 10px;font-size:20px}
@@ -261,7 +261,7 @@ function syncText() {
 function updateSync() {
   sideOut();
   const col = !connected ? '#dc2626' : pendingCount() ? '#f97316' : '#16a34a';
-  ['cNameBar', 'cBadge'].forEach(i => { const x = $(i); if (x) x.style.border = '3px solid ' + col; });
+  ['cNameBar', 'cBadge'].forEach(i => { const x = $(i); if (x) x.style.border = '2px solid ' + col; });
   const el = $('cnbSync'); if (el) el.textContent = syncText();
   const box = $('cSyncBox'); if (box) box.innerHTML = syncBox();
 }
@@ -437,7 +437,7 @@ async function applyScreen() {
 
 /* ---------- मूवेबल बटन ---------- */
 const POS = 'badge_pos_' + APP_ROLE;
-const BADGE_CSS = 'position:absolute;z-index:9000;border:0;border-radius:22px;padding:9px 14px;background:#081e5a;color:#fff;font:inherit;font-size:15px;box-shadow:0 4px 14px #0005;touch-action:none;cursor:grab;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+const BADGE_CSS = 'position:absolute;z-index:9000;border:2px solid #16a34a;border-radius:999px;padding:8px 16px;background:linear-gradient(135deg,#1e3a8a,#081e5a);color:#fff;font:inherit;font-size:14px;font-weight:700;letter-spacing:.3px;box-shadow:0 6px 16px #081e5a55;touch-action:none;cursor:grab;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
 function place(b) {
   let p = null;
   try { p = JSON.parse(localStorage.getItem(POS)); } catch (e) {}
@@ -510,22 +510,11 @@ function outBtn(parent, id) {
   if (b && parent.lastElementChild === b) return;
   if (!b) {
     b = document.createElement('button'); b.id = id; b.type = 'button'; b.textContent = '🚪 लॉगआउट'; b.onclick = askOut;
-    b.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin:16px 0;padding:13px;border:0;border-radius:12px;background:#b91c1c;color:#fff;font:inherit;font-size:17px';
+    b.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin:16px 0;padding:13px;border:1px solid #fecaca;border-radius:14px;background:#fff;color:#b91c1c;font:inherit;font-size:16px;font-weight:700;box-shadow:0 3px 10px #0001';
   }
   parent.appendChild(b);
 }
-function sideOut() {
-  const n = $('cBadge'); let o = $('cOut');
-  if (!n || !me) { if (o) o.remove(); return; }
-  if (!o) {
-    o = document.createElement('button'); o.id = 'cOut'; o.type = 'button'; o.textContent = '⏻'; o.title = 'लॉगआउट'; o.onclick = askOut;
-    o.style.cssText = 'position:absolute;z-index:9000;width:36px;height:36px;border-radius:50%;border:2px solid #fff;background:#b91c1c;color:#fff;font-size:18px;padding:0';
-    document.body.appendChild(o);
-  }
-  const right = n.offsetLeft + n.offsetWidth + 4;
-  o.style.left = (right + 36 <= innerWidth ? right : Math.max(0, n.offsetLeft - 40)) + 'px';
-  o.style.top = (n.offsetTop + 4) + 'px';
-}
+function sideOut() {}
 function nameBar() {
   sideOut();
   outBtn(document.querySelector('.dash-wrap'), 'cOutDash');
@@ -703,9 +692,9 @@ function openMaster() {
     list: ['👥 सभी यूज़र', tabList],
     set: ['⚙️ अकाउंट सेटिंग', tabSet],
     req: ['🔔 रिक्वेस्ट', tabReq],
-    groups: ['🏷 सभी ग्रुप', tabGroups],
+    groups: ['🏷 ग्रुप / एडमिन बनाएँ', tabGroups],
     auth: ['🔐 अनुमति', tabAuth],
-    create: ['➕ नया यूज़र', tabCreate],
+    create: ['➕ यूज़र बनाएँ', tabCreate],
     history: ['📜 हिस्ट्री', tabHistory],
     trash: ['🗑 ट्रैश', tabTrash],
     help: ['🛠 सिंक व समस्या', tabHelp]
@@ -774,7 +763,7 @@ async function tabList() {
     $('lCsv').onclick = () => exportCsv(users, gi);
     $('lPrint').onclick = () => printHtml('सभी यूज़र', `<h2>सभी यूज़र · ${new Date().toLocaleString('en-IN')}</h2><table><tr><th>नाम</th><th>ईमेल</th><th>मोबाइल</th><th>ग्रुप</th><th>स्थिति</th><th>लॉगिन बार</th><th>आखिरी लॉगिन</th><th>लास्ट सीन</th><th>अनुमति</th></tr>${users.map(([, x]) => `<tr><td>${esc(x.name)}</td><td>${esc(x.email)}</td><td>${esc(x.mobile || '')}</td><td>${esc(x.group ? gname(x.group) : 'मुख्य')}</td><td>${esc(stateOf(x))}</td><td>${x.loginCount || 0}</td><td>${esc(when(x.lastLogin))}</td><td>${esc(when(x.lastSeen))}</td><td>${esc(perms(x))}</td></tr>`).join('')}</table>`);
     document.querySelectorAll('#lBody tr[data-id]').forEach(tr => tr.onclick = () => showDetail(tr.dataset.id));
-  } catch (e) { B().innerHTML = '<p>लोड नहीं हो पाया: ' + esc(e.message) + '</p>'; }
+  } catch (e) { B().innerHTML = '<p>Firebase में नए Rules Publish करें। लोड नहीं हो पाया: ' + esc(e.message) + '</p>'; }
 }
 function exportCsv(users, gi) {
   const head = ['नाम', 'ईमेल', 'मोबाइल', 'ग्रुप', 'भूमिका', 'स्थिति', 'लॉगिन बार', 'आखिरी लॉगिन', 'लास्ट सीन', 'नई एंट्री', 'एडिट', 'डिलीट', 'ब्लॉक', 'बनाया गया'];
