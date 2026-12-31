@@ -1444,3 +1444,212 @@ function english() {
 }
 new MutationObserver(english).observe(document.body, {childList: true, subtree: true});
 english();
+
+/* ---- v12: calculator, entry stepping, user drop-downs, cleaner reports ---- */
+(() => {
+const el = (tag, html, css) => { const x = document.createElement(tag); x.innerHTML = html; if (css) x.style.cssText = css; return x; };
+document.head.appendChild(el('style', `.statement-toolbar{float:right;margin:0!important;min-height:0}table th,table td{padding:6px 8px!important}
+.ux-nav{display:flex;gap:8px;padding:6px 10px}.ux-nav button,.ux-chart{flex:1;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#102a4c;padding:7px;font-weight:700}
+.ux-u{background:#fff;border:1px solid #dbe4ee;border-radius:12px;padding:10px;margin:6px 0;overflow-wrap:anywhere}
+#uxCalc{width:min(340px,94vw);border:0;border-radius:18px;padding:12px;background:#0f172a;color:#fff}#uxCalc input{width:100%;box-sizing:border-box;font-size:24px;text-align:right;padding:8px}
+#uxCalc .k{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}#uxCalc button{padding:11px 0;border:0;border-radius:10px;font-size:17px;background:#e2e8f0;color:#0f172a}`));
+let target = null, mem = 0, dirty = false, showChart = localStorage.getItem('ux_chart') !== '0';
+document.addEventListener('focusin', e => { const t = e.target; if (t.matches('input') && !t.closest('#uxCalc') && (t.type === 'number' || t.inputMode === 'decimal' || /am(oun)?t/i.test(t.name))) target = t; });
+document.addEventListener('input', e => { if (e.target.closest('#ff')) dirty = true; });
+function solve(x) {
+  x = x.replace(/×/g, '*').replace(/÷/g, '/').replace(/,/g, '');
+  const p = x.match(/^(.+)([+-])([\d.]+)%$/);
+  x = p ? `(${p[1]})${p[2]}(${p[1]})*${p[3]}/100` : x.replace(/([\d.]+)%/g, '($1/100)');
+  if (!/^[\d.+\-*/() ]+$/.test(x) || x.includes('**') || x.includes('//')) throw 0;
+  const r = Function('return (' + x + ')')(); if (!isFinite(r)) throw 0;
+  return Math.round(r * 100) / 100;
+}
+function calc() {
+  if (document.getElementById('uxCalc')) return;
+  const hist = JSON.parse(localStorage.getItem('ux_hist') || '[]'), keys = ['MC', 'MR', 'M+', 'M-', 'C', '⌫', '%', '÷', 7, 8, 9, '×', 4, 5, 6, '-', 1, 2, 3, '+', '00', 0, '.', '='];
+  const d = el('dialog', `<b>🧮 Calculator</b><input id="uxI" inputmode="none"><div class="k">${keys.map(k => `<button type="button">${k}</button>`).join('')}</div>
+    <div class="k" style="grid-template-columns:2fr 1fr"><button type="button" data-a="use">✔ Enter amount</button><button type="button" data-a="x">Close</button></div>
+    <details><summary>History</summary><div id="uxH">${hist.join('<br>')}</div></details>`); d.id = 'uxCalc';
+  document.body.appendChild(d); d.showModal();
+  const i = d.querySelector('#uxI'); if (target?.isConnected) i.value = target.value; i.focus();
+  const equal = () => { try { const q = i.value, r = solve(q); if (String(r) !== q) { hist.unshift(q.replace(/[<>&]/g, '') + ' = ' + r); hist.length = Math.min(hist.length, 20); localStorage.setItem('ux_hist', JSON.stringify(hist)); d.querySelector('#uxH').innerHTML = hist.join('<br>'); } i.value = r; return r; } catch (e) { alert('Invalid calculation'); return null; } };
+  const use = () => { const r = equal(); if (r === null) return; if (target?.isConnected) { target.value = r; ['input', 'change'].forEach(n => target.dispatchEvent(new Event(n, {bubbles: true}))); } d.close(); };
+  d.onclose = () => d.remove();
+  i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); use(); } };
+  d.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return; const k = b.textContent;
+    if (b.dataset.a) return b.dataset.a === 'use' ? use() : d.close();
+    if (k === 'C') i.value = ''; else if (k === '⌫') i.value = i.value.slice(0, -1); else if (k === '=') equal();
+    else if (k === 'MC') mem = 0; else if (k === 'MR') i.value += mem;
+    else if (k === 'M+' || k === 'M-') { const r = equal(); if (r !== null) mem += k === 'M+' ? r : -r; }
+    else i.value += k;
+  };
+}
+document.addEventListener('keydown', e => { if (e.key === 'F2' || (e.altKey && e.code === 'KeyC')) { e.preventDefault(); calc(); } });
+const fab = el('button', '🧮', 'position:fixed;right:12px;bottom:84px;width:48px;height:48px;border-radius:50%;border:2px solid #fff;background:#1e3a8a;font-size:22px;z-index:8000;box-shadow:0 4px 12px #0005');
+fab.type = 'button'; fab.onclick = calc; document.body.appendChild(fab);
+function step(n) {
+  const type = document.querySelector('#ff [name=type]')?.value;
+  const list = S.vouchers.filter(v => v.type === type).sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id, undefined, {numeric: true}));
+  let i = list.findIndex(v => v.id === W.id); if (i < 0) i = list.length;
+  const v = list[i + n];
+  if (!v) return alert(n < 0 ? 'No previous entry' : 'No next entry');
+  if (dirty && !confirm('Discard unsaved changes?')) return;
+  dirty = false; vForm(v.id);
+}
+function tidy() {
+  const bar = document.querySelector('#ff .vh-typebar');
+  if (bar && !document.querySelector('.ux-nav')) {
+    const n = el('div', '<button type="button">◀ Previous</button><button type="button">🧮 Calculator</button><button type="button">Next ▶</button>'); n.className = 'ux-nav';
+    const [a, c, b] = n.children; a.onclick = () => step(-1); c.onclick = calc; b.onclick = () => step(1); bar.before(n); dirty = false;
+  }
+  document.querySelectorAll('div[style*="color-mix"]').forEach(card => {
+    if (!/^\s*(📈|📉|⚖|🏦|📊)/.test(card.textContent)) return;
+    if (!card.previousElementSibling?.classList.contains('ux-chart')) {
+      const t = el('button', ''); t.type = 'button'; t.className = 'ux-chart';
+      t.onclick = () => { showChart = !showChart; localStorage.setItem('ux_chart', showChart ? '1' : '0'); render(); };
+      card.before(t);
+    }
+    const label = showChart ? '☑ Chart in view & PDF' : '☐ Chart hidden (view & PDF)', t = card.previousElementSibling;
+    if (t.textContent !== label) t.textContent = label;
+    card.hidden = !showChart;
+  });
+  const table = document.querySelector('#lBody')?.closest('table');
+  if (table && !table.dataset.ux) {
+    table.dataset.ux = 1; table.parentElement.style.display = 'none';
+    const heads = [...table.querySelectorAll('th')].map(h => h.textContent), box = el('div', '');
+    table.querySelectorAll('#lBody tr').forEach(tr => {
+      const c = [...tr.cells].map(x => x.textContent.trim()), d = el('details', '<summary><b></b><br><small></small></summary><p></p><button type="button" class="bt">Open / Edit</button>'); d.className = 'ux-u';
+      d.querySelector('b').textContent = c[0]; d.querySelector('small').textContent = c[1] || '';
+      d.querySelector('p').innerText = c.slice(2).map((v, i) => heads[i + 2] + ': ' + v).join('\n');
+      d.querySelector('button').onclick = () => tr.click(); d.dataset.s = tr.dataset.s || ''; box.appendChild(d);
+    });
+    table.parentElement.before(box);
+    document.getElementById('lQ')?.addEventListener('input', e => box.querySelectorAll('details').forEach(d => d.hidden = !d.dataset.s.includes(e.target.value.trim().toLowerCase())));
+  }
+  const dash = document.querySelector('.dash-wrap'), badge = document.getElementById('cBadge');
+  if (badge) badge.style.display = dash ? '' : 'none';
+  if (dash && me && !document.getElementById('uxSeen')) {
+    const p = el('div', '', 'text-align:center;font-size:12px;opacity:.75;margin:8px 0'); p.id = 'uxSeen';
+    p.textContent = `Last login: ${new Date(me.metadata.lastSignInTime).toLocaleString('en-IN')} · Last seen: ${navigator.onLine ? 'now (online)' : 'offline'}`;
+    dash.appendChild(p);
+  }
+}
+Object.assign(EN, Object.fromEntries(`आज प्राप्त=Today Received|आज भुगतान=Today Paid|कैश + बैंक=Cash + Bank|आज की बिक्री=Today Sales|इस माह की खरीद=This Month Purchase|कुल लेना (बकाया)=Total Receivable|कुल देना=Total Payable|सब खोलें=Expand All|सब बंद करें=Collapse All|अनुमति=Permissions|हिस्ट्री=History|ट्रैश=Trash|सिंक व समस्या=Sync & Problems|कुल यूज़र=Total Users|सक्रिय=Active|अभी ऑनलाइन=Online Now|लॉक=Locked|ब्लॉक=Blocked|नाम=Name|मोबाइल=Mobile|स्थिति=Status|लॉगिन बार=Login Count|आखिरी लॉगिन=Last Login|लास्ट सीन=Last Seen|भूमिका / ग्रुप=Role / Group|ईमेल / ID=Email / ID|राशि=Amount|मद विवरण (डेबिट)=Particulars (Debit)|मद विवरण (क्रेडिट)=Particulars (Credit)|आय (Income)=Income|खर्च (Expense)=Expense|किसे दिया (पार्टी / खर्च खाता)=Paid To (Party / Expense)|चुनें=Select|तारीख Filter=Date Filter|अवधि:=Period:|पेज सेटअप · कॉलम चुनें · प्रीव्यू=Page Setup · Columns · Preview`.split('|').map(x => x.split('='))));
+const words = () => document.querySelectorAll('h1,h2,h3,th,label,small,span,div,b,p').forEach(x => x.childNodes.forEach(n => {
+  if (n.nodeType !== 3) return; const k = n.nodeValue.replace(/^[^\p{L}(]+|[^\p{L}):]+$/gu, ''); if (EN[k]) n.nodeValue = n.nodeValue.replace(k, EN[k]);
+}));
+let wait;
+new MutationObserver(() => { clearTimeout(wait); wait = setTimeout(() => { tidy(); words(); }, 80); }).observe(document.body, {childList: true, subtree: true});
+tidy(); words();
+})();
+
+/* ---- v13: every count box opens its details ---- */
+(() => {
+const sheet = (title, rows) => {
+  const d = document.createElement('dialog'); d.style.cssText = 'width:94%;max-width:520px;max-height:85vh;overflow:auto;border:0;border-radius:18px;padding:14px';
+  d.innerHTML = `<h3>${esc(title)}</h3>${rows.join('') || '<p>No records</p>'}<button type="button" class="b o">Close</button>`;
+  d.onclick = e => { const b = e.target.closest('button'); if (!b) return; d.close(); if (b.dataset.led) go('ledger', b.dataset.led); else if (b.dataset.edit) vForm(b.dataset.edit); };
+  d.onclose = () => d.remove(); document.body.appendChild(d); d.showModal();
+};
+const row = h => `<div style="border:1px solid #dbe4ee;border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere">${h}</div>`;
+const led = id => LG(id) ? `<button type="button" class="b o" data-led="${esc(id)}">${esc(LG(id).name)}</button>` : '-';
+function entries(title, type, match) {
+  const list = S.vouchers.filter(v => v.type === type && match(v.date));
+  sheet(`${title} (${list.length})`, list.map(v => row(`<b>₹ ${fmt(v.amt)}</b> · ${esc(v.id)} · ${displayDate(v.date)}<br>Dr: ${led(v.dr)} Cr: ${led(v.cr)}<br><button type="button" class="b" data-edit="${esc(v.id)}">Edit Entry</button>`)));
+}
+function parties(title, group, sign) {
+  const g = gdesc(group);
+  sheet(title, S.ledgers.filter(l => g.includes(l.group) && lbal(l.id) * sign > 0).map(l => row(`${led(l.id)} <b>₹ ${fmt(Math.abs(lbal(l.id)))}</b>`)));
+}
+const BOXES = [
+  [/आज की बिक्री|Today Sales/, () => entries('Today Sales', 'Sales', d => d === today())],
+  [/इस माह की खरीद|This Month Purchase/, () => entries('This Month Purchase', 'Purchase', d => String(d).slice(0, 7) === today().slice(0, 7))],
+  [/कुल लेना|Total Receivable/, () => parties('Total Receivable', 'dbt', 1)],
+  [/कुल देना|Total Payable/, () => parties('Total Payable', 'cr', -1)]
+];
+async function users(index, title) {
+  const all = Object.values((await db.ref('users').once('value')).val() || {}), now = Date.now();
+  const test = [() => true, x => !x.blocked && x.expiresAt > now, x => x.lastSeen && now - x.lastSeen < 3e5, x => !x.blocked && !(x.expiresAt > now), x => x.blocked][index];
+  const t = v => v ? new Date(v).toLocaleString('en-IN') : 'Never';
+  sheet(title, all.filter(test).map(x => row(`<b>${esc(x.name)}</b> (${x.role === 'admin' ? 'Admin' : 'User'})<br>${esc(x.email)} ${esc(x.mobile || '')}<br>Add: ${x.add ? '✅' : '❌'} Edit: ${x.edit ? '✅' : '❌'} Delete: ${x.del ? '✅' : '❌'}<br>Last login: ${t(x.lastLogin)}<br>Last seen: ${t(x.lastSeen)}`)));
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('dialog button, #dsum')) return;
+  const stat = e.target.closest('.cs > div');
+  if (stat && document.getElementById('lBody')) {
+    const i = [...stat.parentNode.children].indexOf(stat);
+    if (i < 5) users(i, stat.querySelector('small')?.textContent || 'Users').catch(x => alert(x.message));
+    return;
+  }
+  for (let x = e.target, n = 0; x && n < 3 && x.textContent.length < 70; x = x.parentElement, n++) {
+    const hit = BOXES.find(([re]) => re.test(x.textContent) && x.textContent.includes('₹'));
+    if (hit) { e.stopPropagation(); e.preventDefault(); return hit[1](); }
+  }
+}, true);
+})();
+
+/* ---- v14: daily report boxes, profit chart, request count ---- */
+document.addEventListener('click', e => {
+  const open = (title, rows) => {
+    const d = document.createElement('dialog'); d.style.cssText = 'width:94%;max-width:520px;max-height:85vh;overflow:auto;border:0;border-radius:18px;padding:14px';
+    d.innerHTML = `<h3>${esc(title)}</h3>${rows.join('') || '<p>No records</p>'}<button type="button" class="b o">Close</button>`;
+    d.onclick = ev => {
+      const b = ev.target.closest('button'); if (!b) return; d.close();
+      if (!b.dataset.led && !b.dataset.edit) return;
+      document.querySelectorAll('dialog[open]').forEach(x => x.close());
+      b.dataset.led ? go('ledger', b.dataset.led) : vForm(b.dataset.edit);
+    };
+    d.onclose = () => d.remove(); document.body.appendChild(d); d.showModal();
+  };
+  const line = h => `<div style="border:1px solid #dbe4ee;border-radius:12px;padding:10px;margin:8px 0">${h}</div>`;
+
+  const kpi = e.target.closest('.kpis > .kpi');
+  if (kpi) {
+    let box = kpi.parentNode, m = null;
+    while (box && !(m = box.textContent.match(/(\d{2})-(\d{2})-(\d{4})/))) box = box.parentElement;
+    const date = m ? `${m[3]}-${m[2]}-${m[1]}` : today(), type = ['Sales', 'Purchase', 'Receipt', 'Payment'][[...kpi.parentNode.children].indexOf(kpi)];
+    if (!type) return;
+    return open(`${type} · ${displayDate(date)}`, S.vouchers.filter(v => v.date === date && v.type === type).map(v =>
+      line(`<b>₹ ${fmt(v.amt)}</b> · ${esc(v.id)}<br>${esc(LG(v.dr)?.name || '-')} → ${esc(LG(v.cr)?.name || '-')}<br><button type="button" class="b" data-edit="${esc(v.id)}">Edit Entry</button>`)));
+  }
+
+  const card = e.target.closest('div[style*="color-mix"]');
+  if (card && /^\s*(📈|📉)/.test(card.textContent) && !e.target.closest('button')) {
+    const ledgers = nat => {
+      const ids = new Set();
+      prim(nat).forEach(g => gdesc(g.id).forEach(x => ids.add(x)));
+      return S.ledgers.filter(l => ids.has(l.group) && lbal(l.id)).map(l => line(`<button type="button" class="b o" data-led="${esc(l.id)}">${esc(l.name)}</button> <b>₹ ${fmt(Math.abs(lbal(l.id)))}</b>`));
+    };
+    return open('Income & Expense', ['<h4>Income</h4>', ...ledgers('I'), '<h4>Expense</h4>', ...ledgers('E')]);
+  }
+
+  const stat = e.target.closest('.cs > div');
+  if (stat && [...stat.parentNode.children].indexOf(stat) === 5)
+    [...document.querySelectorAll('.cfull .ftabs button')].find(b => b.textContent.includes('🔔'))?.click();
+});
+
+/* ---- v15: a dashboard box opens the page its name says ---- */
+(() => {
+const entry = type => () => vForm(null, null, {type});
+const ROUTES = [
+  [/balance ?sheet|बैलेंस ?शीट|तुलन/i, () => go('bs'), 'bs', 'Balance Sheet'],
+  [/profit|p ?& ?l|लाभ|प्रॉफिट/i, () => go('pl'), 'pl', 'Profit & Loss'],
+  [/trial|ट्रायल/i, () => go('tb'), 'tb', 'Trial Balance'],
+  [/day ?book|daily|रोज़?नामचा|डेली/i, () => go('daybook'), 'daybook', 'Daily Report'],
+  [/ledger|लेजर|खाता ?बही/i, () => go('ledgerlist'), 'ledgerlist', 'Ledger List'],
+  [/journal|जर्नल/i, entry('Journal')], [/contra|कॉन्ट्रा/i, entry('Contra')],
+  [/sales|बिक्री/i, entry('Sales')], [/purchase|खरीद/i, entry('Purchase')],
+  [/payment|पैसा दिया|भुगतान/i, entry('Payment')], [/receipt|received|पैसा मिला|प्राप्ति/i, entry('Receipt')],
+  [/part(y|ies)|पार्टी/i, () => go('parties')], [/bank|बैंक/i, () => go('banks')],
+  [/report|रिपोर्ट/i, () => go('books')]
+];
+document.addEventListener('click', e => {
+  const card = e.target.closest('.dash-card'); if (!card) return;
+  const hit = ROUTES.find(r => r[0].test(card.querySelector('strong')?.textContent || ''));
+  if (hit) { e.stopPropagation(); e.preventDefault(); hit[1](); }
+}, true);
+new MutationObserver(() => document.querySelectorAll('select[name=action]').forEach(s => {
+  ROUTES.filter(r => r[2]).forEach(r => { if (![...s.options].some(o => o.value === r[2])) s.add(new Option(r[3], r[2])); });
+})).observe(document.body, {childList: true, subtree: true});
+})();
