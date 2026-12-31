@@ -604,7 +604,7 @@ auth.onAuthStateChanged(async u => {
       ready = false;
       await new Promise(done => { const h = s => { if (s.val()) { db.ref('.info/connected').off('value', h); done(); } }; db.ref('.info/connected').on('value', h); });
       if ((await db.ref('admins/' + me.uid).once('value')).val() !== true)
-        return stop('यह Master खाता नहीं है। आपका UID: ' + me.uid);
+        return location.replace('user.html');
       const pr = (await db.ref('profile/' + me.uid).once('value')).val() || {};
       myName = pr.name || ''; badge('👑 ' + (myName || 'मास्टर'));
       db.ref('profile/' + me.uid + '/lastLogin').set(Date.now()).catch(() => {});
@@ -1397,3 +1397,50 @@ setInterval(checkUpdate, 5 * 6e4);
 document.addEventListener('visibilitychange', () => document.hidden || checkUpdate());
 if (TEAM) ['clearAll', 'restore', 'newYear'].forEach(n => window[n] = () => alert('यह काम सिर्फ़ Master कर सकता है'));
 })();
+
+/* one app: an admin who signs in on the user page goes to the master page */
+if (!M) auth.onAuthStateChanged(u => u && db.ref('admins/' + u.uid).once('value').then(x => x.val() === true && location.replace('master.html')).catch(() => {}));
+
+/* dashboard boxes -> entries -> ledger */
+function drill(kind) {
+  let d = document.getElementById('cDrill');
+  if (!d) { d = document.createElement('dialog'); d.id = 'cDrill'; d.style.cssText = 'width:94%;max-width:520px;max-height:85vh;overflow:auto;border:0;border-radius:18px;padding:14px'; document.body.appendChild(d); }
+  const led = id => LG(id) ? `<button type="button" class="b o" data-led="${esc(id)}">${esc(LG(id).name)}</button>` : '-';
+  const row = 'border:1px solid #dbe4ee;border-radius:12px;padding:10px;margin:8px 0';
+  let title, body;
+  if (kind === 'cash') {
+    const g = [...gdesc('cash'), ...gdesc('bank')];
+    title = 'कैश + बैंक';
+    body = S.ledgers.filter(l => g.includes(l.group)).map(l => `<div style="${row}">${led(l.id)} <b>₹ ${fmt(lbal(l.id))}</b></div>`).join('');
+  } else {
+    const list = S.vouchers.filter(v => v.date === today() && v.type === kind);
+    title = (kind === 'Receipt' ? 'आज प्राप्त' : 'आज भुगतान') + ` (${list.length})`;
+    body = list.map(v => `<details style="${row}"><summary><b>₹ ${fmt(v.amt)}</b> · ${esc(LG(kind === 'Receipt' ? v.cr : v.dr)?.name || v.id)}</summary>
+      <p>Voucher: ${esc(v.id)} · ${esc(v.type)}<br>Date: ${displayDate(v.date)}<br>Note: ${esc(v.nar || '-')}</p>
+      <p>Dr: ${led(v.dr)}<br>Cr: ${led(v.cr)}</p><button type="button" class="b" data-edit="${esc(v.id)}">Edit Entry</button></details>`).join('');
+  }
+  d.innerHTML = `<h3>${title}</h3>${body || '<p>कोई एंट्री नहीं</p>'}<button type="button" class="b o" data-x>Close</button>`;
+  d.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    d.close();
+    if (b.dataset.led) go('ledger', b.dataset.led);
+    else if (b.dataset.edit) vForm(b.dataset.edit);
+  };
+  d.showModal();
+}
+document.addEventListener('click', e => {
+  const box = e.target.closest('#dsum > div');
+  if (box) drill(['Receipt', 'Payment', 'cash'][[...box.parentNode.children].indexOf(box)]);
+});
+
+/* English button labels */
+const EN = Object.fromEntries(`पैसा दिया (Payment)=Payment|पैसा दिया=Payment|पैसा मिला=Receipt|Received=Receipt|सभी रिपोर्ट=All Reports|कैश और बैंक=Cash & Bank|Party / Bank / Entry खोजें=Search Party / Bank / Entry|रिपोर्ट=Reports|खोज=Search|पार्टी (Parties)=Parties|बैंक खाते=Bank Accounts|Sales / Purchase / लेना-देना=Sales / Purchase / Receivable-Payable|संगठन सेटिंग=Organisation Settings|बदलें=Change|हटाएँ=Delete|सब खोलें=Expand All|सब बंद करें=Collapse All|सेव करें=Save|सेव=Save|खोलें=Open|बाद में=Later|रिस्टोर=Restore|वापस=Back|नया ग्रुप=New Group|नया बैंक=New Bank|सब-अकाउंट=Sub-account|रिपोर्ट जनरेट करें=Generate Report|पेज सेटअप=Page Setup|एंट्री बनाओ=Create Entry|PDF डाउनलोड=Download PDF|JPG डाउनलोड=Download JPG|अभी बैकअप=Backup Now|बैकअप लें=Take Backup|लॉगआउट=Logout|डैशबोर्ड=Dashboard|प्रिंट=Print|सभी यूज़र=All Users|अकाउंट सेटिंग=Account Settings|रिक्वेस्ट=Requests|सभी ग्रुप=All Groups|यूज़र बनाएँ=Create User|ग्रुप / एडमिन बनाएँ=Create Group / Admin|ग्रुप बनाएँ=Create Group|बनाएँ=Create|नामंज़ूर=Reject|अनुरोध भेजें=Send Request|आवेदन भेजें=Submit Application|लिंक कॉपी करें=Copy Link|ऐप लिंक शेयर=Share App Link|पासवर्ड भूल गए? (ईमेल पर रीसेट लिंक)=Forgot password?|Google से Sign in=Sign in with Google|सब सेव करें=Save All|फ़ोटो हटाएँ=Remove Photo|वॉटरमार्क हटाएँ=Remove Watermark|पासवर्ड रीसेट लिंक=Password Reset Link|मोबाइल सेव करें=Save Mobile`.split('|').map(x => x.split('=')));
+function english() {
+  document.querySelectorAll('button,summary,nav a,.dash-grid *,.ftabs *').forEach(el => el.childNodes.forEach(n => {
+    if (n.nodeType !== 3) return;
+    const core = n.nodeValue.replace(/^[^\p{L}(]+|[^\p{L}?)]+$/gu, '');
+    if (EN[core]) n.nodeValue = n.nodeValue.replace(core, EN[core]);
+  }));
+}
+new MutationObserver(english).observe(document.body, {childList: true, subtree: true});
+english();
