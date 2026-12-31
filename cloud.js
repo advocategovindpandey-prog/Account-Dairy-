@@ -76,8 +76,8 @@ const CSS = `
 .cfull .fh{display:flex;align-items:center;gap:10px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:#081e5a;color:#fff}
 .cfull .fh b{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cfull .fback{background:#fff;color:#081e5a;border:0;border-radius:10px;padding:8px 12px;font-size:16px;font-weight:700;white-space:nowrap;flex:none}
-.cfull .ftabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:#e6edf6;flex:none}
-.cfull .ftabs button{border:1px solid #d5dfec;background:#fff;color:#102a4c;border-radius:12px;padding:8px 6px;font-size:14px;font-weight:600;box-shadow:0 2px 5px #0000000d}
+.cfull .ftabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:8px;background:#e6edf6;flex:none}
+.cfull .ftabs button{border:1px solid #d5dfec;background:#fff;color:#102a4c;border-radius:10px;padding:5px 3px;font-size:12px;font-weight:600;box-shadow:0 2px 5px #0000000d}
 .cfull .ftabs button.on{background:#1f5f8b;color:#fff;border-color:#1f5f8b}
 .cfull .fbody{flex:1;overflow:auto;padding:12px;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch;overscroll-behavior:auto}
 .cfull h3{margin:6px 0 10px;font-size:20px}
@@ -1396,7 +1396,6 @@ checkUpdate();
 setInterval(checkUpdate, 5 * 6e4);
 document.addEventListener('visibilitychange', () => document.hidden || checkUpdate());
 if (TEAM) ['clearAll', 'restore', 'newYear'].forEach(n => window[n] = () => alert('यह काम सिर्फ़ Master कर सकता है'));
-})();
 
 /* one app: an admin who signs in on the user page goes to the master page */
 if (!M) auth.onAuthStateChanged(u => u && db.ref('admins/' + u.uid).once('value').then(x => x.val() === true && location.replace('master.html')).catch(() => {}));
@@ -1435,11 +1434,14 @@ document.addEventListener('click', e => {
 
 /* English button labels */
 const EN = Object.fromEntries(`पैसा दिया (Payment)=Payment|पैसा दिया=Payment|पैसा मिला=Receipt|Received=Receipt|सभी रिपोर्ट=All Reports|कैश और बैंक=Cash & Bank|Party / Bank / Entry खोजें=Search Party / Bank / Entry|रिपोर्ट=Reports|खोज=Search|पार्टी (Parties)=Parties|बैंक खाते=Bank Accounts|Sales / Purchase / लेना-देना=Sales / Purchase / Receivable-Payable|संगठन सेटिंग=Organisation Settings|बदलें=Change|हटाएँ=Delete|सब खोलें=Expand All|सब बंद करें=Collapse All|सेव करें=Save|सेव=Save|खोलें=Open|बाद में=Later|रिस्टोर=Restore|वापस=Back|नया ग्रुप=New Group|नया बैंक=New Bank|सब-अकाउंट=Sub-account|रिपोर्ट जनरेट करें=Generate Report|पेज सेटअप=Page Setup|एंट्री बनाओ=Create Entry|PDF डाउनलोड=Download PDF|JPG डाउनलोड=Download JPG|अभी बैकअप=Backup Now|बैकअप लें=Take Backup|लॉगआउट=Logout|डैशबोर्ड=Dashboard|प्रिंट=Print|सभी यूज़र=All Users|अकाउंट सेटिंग=Account Settings|रिक्वेस्ट=Requests|सभी ग्रुप=All Groups|यूज़र बनाएँ=Create User|ग्रुप / एडमिन बनाएँ=Create Group / Admin|ग्रुप बनाएँ=Create Group|बनाएँ=Create|नामंज़ूर=Reject|अनुरोध भेजें=Send Request|आवेदन भेजें=Submit Application|लिंक कॉपी करें=Copy Link|ऐप लिंक शेयर=Share App Link|पासवर्ड भूल गए? (ईमेल पर रीसेट लिंक)=Forgot password?|Google से Sign in=Sign in with Google|सब सेव करें=Save All|फ़ोटो हटाएँ=Remove Photo|वॉटरमार्क हटाएँ=Remove Watermark|पासवर्ड रीसेट लिंक=Password Reset Link|मोबाइल सेव करें=Save Mobile`.split('|').map(x => x.split('=')));
+let LANG = localStorage.getItem('ux_lang') || 'en';
+const swap = (n, core) => { n.nodeValue = n.nodeValue.replace(core, LANG === 'both' ? EN[core] + ' / ' + core : EN[core]); };
 function english() {
+  if (LANG === 'hi') return;
   document.querySelectorAll('button,summary,nav a,.dash-grid *,.ftabs *').forEach(el => el.childNodes.forEach(n => {
     if (n.nodeType !== 3) return;
-    const core = n.nodeValue.replace(/^[^\p{L}(]+|[^\p{L}?)]+$/gu, '');
-    if (EN[core]) n.nodeValue = n.nodeValue.replace(core, EN[core]);
+    const core = n.nodeValue.replace(/^[^\p{L}(]+|[^\p{L}\p{M}?)]+$/gu, '');
+    if (EN[core] && !n.nodeValue.includes(EN[core] + ' / ')) swap(n, core);
   }));
 }
 new MutationObserver(english).observe(document.body, {childList: true, subtree: true});
@@ -1535,9 +1537,9 @@ function tidy() {
     dash.appendChild(p);
   }
 }
-Object.assign(EN, Object.fromEntries(`आज प्राप्त=Today Received|आज भुगतान=Today Paid|कैश + बैंक=Cash + Bank|आज की बिक्री=Today Sales|इस माह की खरीद=This Month Purchase|कुल लेना (बकाया)=Total Receivable|कुल देना=Total Payable|सब खोलें=Expand All|सब बंद करें=Collapse All|अनुमति=Permissions|हिस्ट्री=History|ट्रैश=Trash|सिंक व समस्या=Sync & Problems|कुल यूज़र=Total Users|सक्रिय=Active|अभी ऑनलाइन=Online Now|लॉक=Locked|ब्लॉक=Blocked|नाम=Name|मोबाइल=Mobile|स्थिति=Status|लॉगिन बार=Login Count|आखिरी लॉगिन=Last Login|लास्ट सीन=Last Seen|भूमिका / ग्रुप=Role / Group|ईमेल / ID=Email / ID|राशि=Amount|मद विवरण (डेबिट)=Particulars (Debit)|मद विवरण (क्रेडिट)=Particulars (Credit)|आय (Income)=Income|खर्च (Expense)=Expense|किसे दिया (पार्टी / खर्च खाता)=Paid To (Party / Expense)|चुनें=Select|तारीख Filter=Date Filter|अवधि:=Period:|पेज सेटअप · कॉलम चुनें · प्रीव्यू=Page Setup · Columns · Preview`.split('|').map(x => x.split('='))));
+Object.assign(EN, Object.fromEntries(`संपादित करें=Edit|डिलीट=Delete|डिलीट करें=Delete|हटाएं=Delete|बदलें=Edit|मद विवरण=Particulars|डेबिट=Debit|क्रेडिट=Credit|बैलेंस=Balance|बाद में=Later|नया खाता=New Account|विवरण=Details|तारीख=Date|कुल=Total|आज प्राप्त=Today Received|आज भुगतान=Today Paid|कैश + बैंक=Cash + Bank|आज की बिक्री=Today Sales|इस माह की खरीद=This Month Purchase|कुल लेना (बकाया)=Total Receivable|कुल देना=Total Payable|सब खोलें=Expand All|सब बंद करें=Collapse All|अनुमति=Permissions|हिस्ट्री=History|ट्रैश=Trash|सिंक व समस्या=Sync & Problems|कुल यूज़र=Total Users|सक्रिय=Active|अभी ऑनलाइन=Online Now|लॉक=Locked|ब्लॉक=Blocked|नाम=Name|मोबाइल=Mobile|स्थिति=Status|लॉगिन बार=Login Count|आखिरी लॉगिन=Last Login|लास्ट सीन=Last Seen|भूमिका / ग्रुप=Role / Group|ईमेल / ID=Email / ID|राशि=Amount|मद विवरण (डेबिट)=Particulars (Debit)|मद विवरण (क्रेडिट)=Particulars (Credit)|आय (Income)=Income|खर्च (Expense)=Expense|किसे दिया (पार्टी / खर्च खाता)=Paid To (Party / Expense)|चुनें=Select|तारीख Filter=Date Filter|अवधि:=Period:|पेज सेटअप · कॉलम चुनें · प्रीव्यू=Page Setup · Columns · Preview`.split('|').map(x => x.split('='))));
 const words = () => document.querySelectorAll('h1,h2,h3,th,label,small,span,div,b,p').forEach(x => x.childNodes.forEach(n => {
-  if (n.nodeType !== 3) return; const k = n.nodeValue.replace(/^[^\p{L}(]+|[^\p{L}):]+$/gu, ''); if (EN[k]) n.nodeValue = n.nodeValue.replace(k, EN[k]);
+  if (LANG === 'hi' || n.nodeType !== 3) return; const k = n.nodeValue.replace(/^[^\p{L}(]+|[^\p{L}\p{M}):]+$/gu, ''); if (EN[k] && !n.nodeValue.includes(EN[k] + ' / ')) swap(n, k);
 }));
 let wait;
 new MutationObserver(() => { clearTimeout(wait); wait = setTimeout(() => { tidy(); words(); }, 80); }).observe(document.body, {childList: true, subtree: true});
@@ -1652,4 +1654,32 @@ document.addEventListener('click', e => {
 new MutationObserver(() => document.querySelectorAll('select[name=action]').forEach(s => {
   ROUTES.filter(r => r[2]).forEach(r => { if (![...s.options].some(o => o.value === r[2])) s.add(new Option(r[3], r[2])); });
 })).observe(document.body, {childList: true, subtree: true});
+})();
+
+/* language setting + every ledger name opens its ledger */
+(() => {
+  const find = x => { const c = x.cloneNode(true); c.querySelectorAll('.inline-ledger-amount,small').forEach(n => n.remove()); const t = c.textContent.replace(/^[\s▼▶►]+|\s+$/g, ''); return t && t.length < 60 ? S.ledgers.find(l => l.name === t) : null; };
+  const SEL = 'td,.dash-result';
+  document.addEventListener('click', e => {
+    if (e.target.closest('button,input,select,label,summary,#cDlg,.cfull')) return;
+    const x = e.target.closest(SEL), l = x && find(x);
+    if (!l) return;
+    e.stopPropagation(); e.preventDefault();
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    go('ledger', l.id);
+  }, true);
+  const mark = () => {
+    document.querySelectorAll('td').forEach(x => { if (!x.style.textDecoration && find(x)) { x.style.textDecoration = 'underline'; x.style.cursor = 'pointer'; } });
+    const dash = document.querySelector('.dash-wrap');
+    if (dash && !document.getElementById('uxLang')) {
+      const p = document.createElement('label'); p.id = 'uxLang'; p.style.cssText = 'display:block;margin:10px 0;text-align:center';
+      p.innerHTML = 'App Language / भाषा: <select><option value="en">English</option><option value="hi">हिंदी</option><option value="both">English + हिंदी</option></select>';
+      const sel = p.querySelector('select'); sel.value = LANG;
+      sel.onchange = () => { localStorage.setItem('ux_lang', sel.value); location.reload(); };
+      dash.appendChild(p);
+    }
+  };
+  new MutationObserver(mark).observe(document.body, {childList: true, subtree: true});
+  mark();
+})();
 })();
