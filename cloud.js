@@ -1987,22 +1987,73 @@ function importLedgers() {
 function bar() {
   const w = document.querySelector('.dash-wrap'); if (!w || document.getElementById('obar')) return;
   const x = document.createElement('div'); x.id = 'obar'; x.className = 'obr';
-  x.innerHTML = `<label>Organisation<select id="obO">${orgs().map(o => `<option value="${esc(o.id)}" ${o.id === org().id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label><label>Book<span class="obl"><select id="obB">${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${M ? '<button type="button" data-a="menu">⋮</button>' : ''}</span></label>${M ? '<span class="obl"><button type="button" data-a="org">+ Organisation</button><button type="button" data-a="bk">+ Book</button><button type="button" data-a="imp">Import</button></span>' : ''}`;
-  x.onchange = e => { if (e.target.id === 'obO') { localStorage.setItem('cb_org', e.target.value); BOOK = ''; } else { BOOK = e.target.value; } localStorage.setItem('cb_book', BOOK); x.remove(); render(); bar(); };
+  x.innerHTML = `<button type="button" data-a="pick" class="obp">🏢 <b>${esc(org().name)}</b> ▾<br><small>Tap to switch organisation</small></button><span class="obl"><select id="obB">${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${M ? '<button type="button" data-a="menu">⋮</button><button type="button" data-a="bk">+ Book</button>' : ''}</span>`;
+  x.onchange = e => { BOOK = e.target.value; localStorage.setItem('cb_book', BOOK); x.remove(); render(); bar(); };
   x.onclick = async e => {
     const a = e.target.closest('button')?.dataset.a; if (!a) return;
-    if (a === 'menu') return bookMenu(book()); if (a === 'imp') return importLedgers();
-    const n = clean(prompt(a === 'org' ? 'Organisation name' : 'Book name (for example Cash Book)')); if (!n) return;
-    const C = config();
-    if (a === 'bk') { const o = C.orgs.find(y => y.id === org().id); if (o.books.includes(n)) return; o.books.push(n); BOOK = n; localStorage.setItem('cb_book', n); }
-    else { const id = uid('o'); C.orgs.push({id, name: n, code: orgs()[0].code, books: ['Main Book']}); const g = gdesc('cash'), cash = S.ledgers.find(l => g.includes(l.group)); if (cash) S.ledgers.push({...cash, id: uid('l'), org: id, open: 0}); localStorage.setItem('cb_org', id); BOOK = ''; save(); }
+    if (a === 'pick') return picker(); if (a === 'menu') return bookMenu(book());
+    const n = clean(prompt('Book name (for example Cash Book)')); if (!n) return;
+    const C = config(), o = C.orgs.find(y => y.id === org().id); if (o.books.includes(n)) return; o.books.push(n); BOOK = n; localStorage.setItem('cb_book', n);
     try { await push(C); x.remove(); render(); bar(); } catch (err) { alert(err.message); }
   };
-  w.insertBefore(x, w.children[1] || null);
+  w.prepend(x);
+}
+/* ---- v25: organisation switcher at the top, details form, import, full backup ---- */
+let INFO = {};
+auth.onAuthStateChanged(u => u && db.ref('orginfo').on('value', x => { INFO = x.val() || {}; document.getElementById('obar')?.remove(); bar(); }, () => {}));
+const FIELDS = [['name', 'Organisation name *'], ['type', 'Organisation type'], ['address', 'Address'], ['phone', 'Phone number'], ['email', 'Email'], ['gst', 'GST number']];
+function orgForm(id) {
+  const old = id ? {...INFO[id], name: orgs().find(o => o.id === id).name} : {};
+  const d = sheet(`<h3>${id ? 'Edit' : 'New'} Organisation</h3>${FIELDS.map(([k, n]) => `<label>${n}<input name="${k}" value="${esc(old[k] || '')}" ${k === 'type' ? 'list="otypes"' : ''} type="${k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'}"></label>`).join('')}<datalist id="otypes">${['Hospital', 'School', 'Shop', 'Firm', 'Office', 'Home'].map(t => `<option>${t}</option>`).join('')}</datalist><button type="button" class="on" data-a="ok">Save</button>`, async () => {
+    const val = Object.fromEntries(FIELDS.map(([k]) => [k, d.querySelector(`[name=${k}]`).value.trim()]));
+    val.name = clean(val.name); val.gst = val.gst.toUpperCase();
+    if (!val.name) return alert('Enter the organisation name');
+    const C = config(), key = id || uid('o'), {name, ...info} = val;
+    if (id) C.orgs.find(o => o.id === id).name = name; else C.orgs.push({id: key, name, code: orgs()[0].code, books: ['Main Book']});
+    await db.ref('orginfo/' + key).set(info); await push(C); INFO[key] = info;
+    if (!id) { const g = gdesc('cash'), cash = S.ledgers.find(l => g.includes(l.group)); if (cash) S.ledgers.push({...cash, id: uid('l'), org: key, open: 0}); localStorage.setItem('cb_org', key); BOOK = ''; save(); }
+    done(d); if (!id) importSheet();
+  });
+}
+function picker() {
+  const d = sheet(`<h3>Select Organisation</h3>${orgs().map(o => `<button type="button" data-id="${esc(o.id)}" class="${o.id === org().id ? 'on' : ''}">🏢 <b>${esc(o.name)}</b><br><small>${o.books.length} book(s) · ${M ? 'Master' : 'Member'}${INFO[o.id]?.type ? ' · ' + esc(INFO[o.id].type) : ''}</small></button>`).join('')}${M ? '<button type="button" data-a="new">+ Add new Organisation</button><button type="button" data-a="edit">✏️ Edit selected Organisation</button><button type="button" data-a="imp">⬇ Import into selected</button><button type="button" data-a="up">☁ Back up ALL organisations to server</button><button type="button" data-a="dl">💾 Download server backup</button>' : ''}`, async b => {
+    if (b.dataset.id) { localStorage.setItem('cb_org', b.dataset.id); BOOK = ''; localStorage.setItem('cb_book', ''); return done(d); }
+    const a = b.dataset.a;
+    if (a === 'new') { d.close(); orgForm(); } else if (a === 'edit') { d.close(); orgForm(org().id); } else if (a === 'imp') { d.close(); importSheet(); }
+    else if (a === 'up') { await db.ref('orgbackup/latest').set(JSON.stringify({at: Date.now(), ledgers: S.ledgers, vouchers: S.vouchers, groups: S.groups, orgs: orgs(), info: INFO})); alert(`Backed up ${orgs().length} organisation(s), ${S.ledgers.length} ledgers, ${S.vouchers.length} entries`); }
+    else if (a === 'dl') { const v = (await db.ref('orgbackup/latest').once('value')).val(); if (!v) return alert('No server backup yet'); const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([v])); l.download = 'all-organisations-backup.json'; l.click(); }
+  });
+}
+function importSheet() {
+  const here = org().id, tag = here === first() ? undefined : here, others = orgs().filter(o => o.id !== here);
+  const d = sheet(`<h3>Import into ${esc(org().name)}</h3><label>From<select id="imS">${others.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}<option value="file">A backup file</option></select></label><input type="file" id="imF" accept=".json">
+  <label>What<select id="imW"><option value="all">All ledgers</option><option value="cr">Creditors only</option><option value="dbt">Debtors only</option><option value="books">Book names and member roles</option></select></label><label><input type="checkbox" id="imE"> Include entries</label><button type="button" class="on" data-a="go">Import</button>`, async () => {
+    const src = d.querySelector('#imS').value, what = d.querySelector('#imW').value;
+    if (what === 'books') {
+      if (src === 'file') return alert('Book names can only be copied from another organisation');
+      const C = config(), from = C.orgs.find(o => o.id === src), to = C.orgs.find(o => o.id === here);
+      from.books.forEach(b => { if (!to.books.includes(b)) to.books.push(b); Object.values(C.perms).forEach(p => { if (p[src + '|' + b]) p[here + '|' + b] = p[src + '|' + b]; }); });
+      await push(C); alert('Books imported'); return done(d);
+    }
+    let ledgers = S.ledgers.filter(l => orgOf(l) === src), vouchers = S.vouchers.filter(v => orgOf(v) === src);
+    if (src === 'file') { const f = d.querySelector('#imF').files[0]; if (!f) return alert('Choose a backup file'); const j = JSON.parse(await f.text()); ledgers = j.ledgers || j.S?.ledgers; vouchers = j.vouchers || j.S?.vouchers || []; if (!Array.isArray(ledgers)) return alert('No ledgers found in this file'); }
+    if (what !== 'all') { const g = gdesc(what); ledgers = ledgers.filter(l => g.includes(l.group)); }
+    const map = {}; let added = 0, copied = 0;
+    ledgers.forEach(l => { let t = S.ledgers.find(x => orgOf(x) === here && x.name === l.name); if (!t) { t = {...l, id: uid('l'), org: tag}; if (!d.querySelector('#imE').checked) t.open = 0; S.ledgers.push(t); added++; } map[l.id] = t.id; });
+    if (d.querySelector('#imE').checked) {
+      const cash = gdesc('cash').concat(gdesc('bank'));
+      vouchers.forEach(v => {
+        const key = v.copyOf || v.id; if (S.vouchers.some(x => orgOf(x) === here && x.copyOf === key)) return;
+        [v.dr, v.cr].forEach(i => { if (map[i]) return; const l = (src === 'file' ? [] : S.ledgers).find(x => x.id === i && cash.includes(x.group)); if (l) { let t = S.ledgers.find(x => orgOf(x) === here && x.name === l.name); if (!t) { t = {...l, id: uid('l'), org: tag, open: 0}; S.ledgers.push(t); } map[i] = t.id; } });
+        if (map[v.dr] && map[v.cr]) { S.vouchers.push({...v, id: v.id + '-' + uid(''), dr: map[v.dr], cr: map[v.cr], org: tag, book: book(), copyOf: key}); copied++; }
+      });
+    }
+    save(); alert(`Imported ${added} ledgers and ${copied} entries`); done(d);
+  });
 }
 new MutationObserver(bar).observe(document.body, {childList: true, subtree: true});
 const st = document.createElement('style');
-st.textContent = `.obr{border:1px solid #d9d9ee;border-radius:14px;background:#fff;color:#1f1f2b;padding:10px;margin:8px 0}.obr label{display:block;font-size:13px}.obr select,.ob select{width:100%;padding:9px;border-radius:10px;border:1px solid #c9c9e0;background:#fff;color:#1f1f2b}.obl{display:flex;gap:6px;margin-top:6px}.obr button,.ob button{border:1px solid #c9c9e0;border-radius:10px;background:#fff;color:#4f46e5;padding:9px 11px;font-weight:700}.ob{width:min(440px,94vw);max-height:90vh;border:0;border-radius:18px;padding:14px;background:#fff;color:#1f1f2b}.ob>button{display:block;width:100%;margin:7px 0;text-align:left}.ob .on{background:#4f46e5;color:#fff}.ux-hc{display:none!important}`;
+st.textContent = `.obr{border:1px solid #d9d9ee;border-radius:14px;background:#fff;color:#1f1f2b;padding:10px;margin:8px 0}.obr label{display:block;font-size:13px}.obr select,.ob select{width:100%;padding:9px;border-radius:10px;border:1px solid #c9c9e0;background:#fff;color:#1f1f2b}.obl{display:flex;gap:6px;margin-top:6px}.obp{display:block;width:100%;text-align:left;font-size:17px}.ob label{display:block;margin:6px 0}.ob input:not([type=checkbox]){width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9c9e0;border-radius:10px;background:#fff;color:#1f1f2b}.obr button,.ob button{border:1px solid #c9c9e0;border-radius:10px;background:#fff;color:#4f46e5;padding:9px 11px;font-weight:700}.ob{width:min(440px,94vw);max-height:90vh;border:0;border-radius:18px;padding:14px;background:#fff;color:#1f1f2b}.ob>button{display:block;width:100%;margin:7px 0;text-align:left}.ob .on{background:#4f46e5;color:#fff}.ux-hc{display:none!important}`;
 document.head.appendChild(st);
 render(); bar();
 })();
