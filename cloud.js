@@ -1528,7 +1528,7 @@ function tidy() {
   }
   const head = document.querySelector('.vh-back')?.parentElement;
   if (head && !head.querySelector('.ux-hc')) { const c = el('button', '🧮', 'margin-left:auto;font-size:24px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;padding:6px 12px'); c.type = 'button'; c.className = 'ux-hc'; c.onclick = calc; head.appendChild(c); }
-  fab.hidden = !!head;
+  fab.hidden = true;
   const add = [...document.querySelectorAll('button')].find(b => /^\+\s*(ग्राहक|Customer)/.test(b.textContent.trim()));
   if (add && !add.parentElement.dataset.up) { const bar = add.parentElement; bar.dataset.up = 1; const box = bar.parentElement; box.insertBefore(bar, box.children[1] || null); }
   const dash = document.querySelector('.dash-wrap'), badge = document.getElementById('cBadge');
@@ -1902,15 +1902,142 @@ css.textContent = `#cbE{padding:0!important}#cbE>h3,#cbE>h4,#cbE>div,#cbE>button
 .cbt{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;background:#fff;border-radius:14px;padding:10px;margin:8px 0}.cbt b{display:block}.cbe{display:flex;justify-content:space-between;gap:8px;background:#fff;border:1px solid #e0e0ee;border-radius:14px;padding:11px;margin:8px 0;cursor:pointer}#cbk .g,#cbE .g{color:#137a3f}#cbk .r,#cbE .r{color:#b3261e}
 .cbl{max-height:180px;overflow:auto;border:1px solid #c9c9e0;border-radius:10px;background:#fff}#cbk .cbl button,#cbE .cbl button{display:block;width:100%;text-align:left;border:0;color:#1f1f2b}#cbE{width:min(460px,96vw);max-height:94vh;border:0;border-radius:18px;padding:14px;background:#fff;color:#1f1f2b}.cbam{display:flex;gap:6px}.cbc{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}#cbE .cbc .on{background:#4f46e5;color:#fff}`;
 document.head.appendChild(css);
-const add = () => { const w = document.querySelector('.dash-wrap'); if (!w || $id('cbOpen')) return; const b = document.createElement('button'); b.id = 'cbOpen'; b.type = 'button'; b.textContent = '💵 Cash Book'; b.style.cssText = 'display:block;width:100%;margin:8px 0;padding:15px;border:0;border-radius:14px;background:#4f46e5;color:#fff;font:inherit;font-size:18px;font-weight:700'; b.onclick = screen; w.insertBefore(b, w.children[1] || null); };
+const add = () => { const w = null; if (!w) return; const b = document.createElement('button'); b.id = 'cbOpen'; b.type = 'button'; b.textContent = '💵 Cash Book'; b.style.cssText = 'display:block;width:100%;margin:8px 0;padding:15px;border:0;border-radius:14px;background:#4f46e5;color:#fff;font:inherit;font-size:18px;font-weight:700'; b.onclick = screen; w.insertBefore(b, w.children[1] || null); };
 new MutationObserver(add).observe(document.body, {childList: true, subtree: true}); add();
+/* ---- v23: organisations & books on the dashboard, one data set ---- */
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const orgOf = x => x.org || first();
+let full = null;
+const scoped = fn => function () {
+  if (full) return fn.apply(this, arguments);
+  full = {l: S.ledgers, v: S.vouchers};
+  S.ledgers = full.l.filter(l => orgOf(l) === org().id);
+  S.vouchers = full.v.filter(v => orgOf(v) === org().id && bookOf(v) === book());
+  try { return fn.apply(this, arguments); } finally { S.ledgers = full.l; S.vouchers = full.v; full = null; }
+};
+const known = new Set([...S.ledgers, ...S.vouchers].map(x => x.id)), stamped = window.save;
+window.save = function () {
+  const part = full && {l: S.ledgers, v: S.vouchers};
+  if (full) { S.ledgers = [...full.l, ...S.ledgers.filter(x => !full.l.includes(x))]; S.vouchers = [...full.v, ...S.vouchers.filter(x => !full.v.includes(x))]; full = {l: S.ledgers, v: S.vouchers}; }
+  [...S.ledgers, ...S.vouchers].forEach(x => { if (!known.has(x.id)) { known.add(x.id); if (!x.org && org().id !== first()) x.org = org().id; if (x.dr && !x.book) x.book = book(); } });
+  const r = stamped.apply(this, arguments);
+  if (part) { S.ledgers = part.l; S.vouchers = part.v; }
+  return r;
+};
+window.render = scoped(window.render);
+/* pickers, search and exports read the selected organisation only */
+['pickParty', 'pick', 'selectPaymentMode', 'cbxPick', 'waPick', 'pgPick', 'dashSearch', 'ledgerView', 'ledgerListPage', 'exportExcel', 'exportPDF', 'exportJPG', 'printCurrentReport', 'printVoucher'].forEach(n => { if (typeof window[n] === 'function') window[n] = scoped(window[n]); });
+/* lists that re-filter while you type or tap */
+const wrapped = new WeakSet(), scopeInputs = () => document.querySelectorAll('dialog[open] input, #ff input').forEach(i => ['oninput', 'onfocus', 'onclick'].forEach(k => { const f = i[k]; if (f && !wrapped.has(f) && !i.closest('.ob,#cbE,#uxCalc')) { const g = scoped(f); wrapped.add(g); i[k] = g; } }));
+new MutationObserver(scopeInputs).observe(document.body, {childList: true, subtree: true});
+const openForm = window.vForm;
+window.vForm = function () { if (!book() || (!M && ['view', 'none'].includes(level()))) return alert('You have view-only access to this book'); return scoped(openForm).apply(this, arguments); };
+const ROLES = [['default', 'As in user settings'], ['none', 'No access'], ['view', 'Viewer'], ['create', 'Data Operator'], ['edit', 'Editor'], ['full', 'Book Admin']];
+const config = () => { const C = cfg(); C.orgs = JSON.parse(JSON.stringify(orgs())); C.perms = JSON.parse(JSON.stringify(BR.cb?.perms || {})); C.ids = {...BR.cb?.ids, [userKey()]: 0}; return C; };
+const clean = n => (n || '').replace(/[.#$\/\[\]|<>]/g, ' ').trim();
+const push = C => db.ref('public/brand/cb').set(C).then(() => { BR.cb = C; });
+function sheet(html, onClick) {
+  const d = document.createElement('dialog'); d.className = 'ob'; d.innerHTML = html + '<button type="button" data-a="x">Close</button>';
+  d.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'x') return d.close(); try { await onClick(b, d); } catch (x) { alert(x.message); } };
+  d.onclose = () => d.remove(); document.body.appendChild(d); d.showModal(); return d;
+}
+const done = d => { d.close(); document.getElementById('obar')?.remove(); render(); bar(); };
+async function members(name) {
+  const C = config(), o = C.orgs.find(x => x.id === org().id), k = o.id + '|' + name;
+  const users = (await db.ref('users').once('value')).val() || {};
+  Object.keys(users).forEach(u => C.ids[u] ??= Math.max(0, ...Object.values(C.ids)) + 1);
+  const count = Object.keys(users).filter(u => C.perms[u]?.[k] !== 'none').length;
+  const d = sheet(`<h3>${esc(name)}</h3><p>${count + 1} members</p><div class="obr"><b>${esc(o.code)}000</b> Master · Primary Admin</div>${Object.entries(users).map(([u, x]) => `<div class="obr"><b>${esc(o.code + String(C.ids[u]).padStart(3, '0'))}</b> ${esc(x.name)}<br><small>${esc(x.email)}</small><select data-u="${esc(u)}">${ROLES.map(([v, n]) => `<option value="${v}" ${(C.perms[u]?.[k] || 'default') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`).join('') || '<p>Create users first</p>'}<button type="button" class="on" data-a="ok">Save</button>`, async () => { await push(C); done(d); });
+  d.onchange = e => { const u = e.target.dataset.u; if (u) (C.perms[u] ??= {})[k] = e.target.value; };
+}
+function bookMenu(name) {
+  const d = sheet(`<h3>${esc(name)}</h3>${[['ren', '✏️ Rename'], ['dup', '📄 Duplicate Book'], ['mem', '👥 Members & roles'], ['mov', '↩ Move Book'], ['del', '🗑 Delete Book']].map(([a, n]) => `<button type="button" data-a="${a}">${n}</button>`).join('')}`, async b => {
+    const a = b.dataset.a, C = config(), o = C.orgs.find(x => x.id === org().id), mine = S.vouchers.filter(v => orgOf(v) === o.id && (v.book || o.books[0]) === name);
+    if (a === 'mem') { d.close(); return members(name); }
+    const copyRoles = (from, to) => Object.values(C.perms).forEach(p => { if (p[from]) p[to] = p[from]; });
+    if (a === 'ren' || a === 'dup') {
+      const n = clean(prompt('Book name', a === 'dup' ? name + ' copy' : name)); if (!n || o.books.includes(n)) return;
+      copyRoles(o.id + '|' + name, o.id + '|' + n);
+      if (a === 'dup') o.books.push(n); else { o.books[o.books.indexOf(name)] = n; mine.forEach(v => v.book = n); localStorage.setItem('cb_book', n); BOOK = n; }
+    } else if (a === 'del') {
+      if (o.books.length < 2) return alert('An organisation needs one book'); if (mine.length) return alert(`This book has ${mine.length} entries. Delete or move them first.`);
+      o.books.splice(o.books.indexOf(name), 1);
+    } else {
+      if (mine.length) return alert('Only an empty book can be moved, because its ledgers stay in this organisation');
+      const t = C.orgs.find(x => x.name === clean(prompt('Move to which organisation?\n' + C.orgs.filter(x => x !== o).map(x => x.name).join('\n'))));
+      if (!t || o.books.length < 2 || t.books.includes(name)) return; o.books.splice(o.books.indexOf(name), 1); t.books.push(name); copyRoles(o.id + '|' + name, t.id + '|' + name);
+    }
+    save(); await push(C); done(d);
+  });
+}
+function importLedgers() {
+  const others = orgs().filter(x => x.id !== org().id);
+  if (!others.length) return alert('Create another organisation first');
+  const d = sheet(`<h3>Import into ${esc(org().name)}</h3><select id="obS">${others.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select><button type="button" data-a="l">Ledgers only</button><button type="button" data-a="e">Ledgers with entries</button>`, b => {
+    const src = d.querySelector('#obS').value, here = org().id, tag = here === first() ? undefined : here, map = {};
+    S.ledgers.filter(l => orgOf(l) === src).forEach(l => {
+      let t = S.ledgers.find(x => orgOf(x) === here && x.name === l.name);
+      if (!t) { t = {...l, id: uid('l'), org: tag, copyOf: l.id}; if (b.dataset.a === 'l') t.open = 0; S.ledgers.push(t); }
+      map[l.id] = t.id;
+    });
+    if (b.dataset.a === 'e') { const have = new Set(S.vouchers.filter(v => orgOf(v) === here).map(v => v.copyOf)); S.vouchers.filter(v => orgOf(v) === src && !have.has(v.id)).forEach(v => { if (map[v.dr] && map[v.cr]) S.vouchers.push({...v, id: v.id + '-' + uid(''), dr: map[v.dr], cr: map[v.cr], org: tag, book: book(), copyOf: v.id}); }); }
+    save(); alert('Imported'); done(d);
+  });
+}
+function bar() {
+  const w = document.querySelector('.dash-wrap'); if (!w || document.getElementById('obar')) return;
+  const x = document.createElement('div'); x.id = 'obar'; x.className = 'obr';
+  x.innerHTML = `<label>Organisation<select id="obO">${orgs().map(o => `<option value="${esc(o.id)}" ${o.id === org().id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label><label>Book<span class="obl"><select id="obB">${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${M ? '<button type="button" data-a="menu">⋮</button>' : ''}</span></label>${M ? '<span class="obl"><button type="button" data-a="org">+ Organisation</button><button type="button" data-a="bk">+ Book</button><button type="button" data-a="imp">Import</button></span>' : ''}`;
+  x.onchange = e => { if (e.target.id === 'obO') { localStorage.setItem('cb_org', e.target.value); BOOK = ''; } else { BOOK = e.target.value; } localStorage.setItem('cb_book', BOOK); x.remove(); render(); bar(); };
+  x.onclick = async e => {
+    const a = e.target.closest('button')?.dataset.a; if (!a) return;
+    if (a === 'menu') return bookMenu(book()); if (a === 'imp') return importLedgers();
+    const n = clean(prompt(a === 'org' ? 'Organisation name' : 'Book name (for example Cash Book)')); if (!n) return;
+    const C = config();
+    if (a === 'bk') { const o = C.orgs.find(y => y.id === org().id); if (o.books.includes(n)) return; o.books.push(n); BOOK = n; localStorage.setItem('cb_book', n); }
+    else { const id = uid('o'); C.orgs.push({id, name: n, code: orgs()[0].code, books: ['Main Book']}); const g = gdesc('cash'), cash = S.ledgers.find(l => g.includes(l.group)); if (cash) S.ledgers.push({...cash, id: uid('l'), org: id, open: 0}); localStorage.setItem('cb_org', id); BOOK = ''; save(); }
+    try { await push(C); x.remove(); render(); bar(); } catch (err) { alert(err.message); }
+  };
+  w.insertBefore(x, w.children[1] || null);
+}
+new MutationObserver(bar).observe(document.body, {childList: true, subtree: true});
+const st = document.createElement('style');
+st.textContent = `.obr{border:1px solid #d9d9ee;border-radius:14px;background:#fff;color:#1f1f2b;padding:10px;margin:8px 0}.obr label{display:block;font-size:13px}.obr select,.ob select{width:100%;padding:9px;border-radius:10px;border:1px solid #c9c9e0;background:#fff;color:#1f1f2b}.obl{display:flex;gap:6px;margin-top:6px}.obr button,.ob button{border:1px solid #c9c9e0;border-radius:10px;background:#fff;color:#4f46e5;padding:9px 11px;font-weight:700}.ob{width:min(440px,94vw);max-height:90vh;border:0;border-radius:18px;padding:14px;background:#fff;color:#1f1f2b}.ob>button{display:block;width:100%;margin:7px 0;text-align:left}.ob .on{background:#4f46e5;color:#fff}.ux-hc{display:none!important}`;
+document.head.appendChild(st);
+render(); bar();
 })();
 })();
 
-/* tapping an amount box in the old entry screens opens the calculator */
+/* ---- cash-book style keypad inside every amount box ---- */
 (() => {
-  const amount = t => t?.matches?.('input') && !t.closest('#uxCalc,#cbE,#cbk') && !t.readOnly && !t.disabled && (/am(oun)?t/i.test(t.name + ' ' + t.id) || (t.closest('#ff') && t.type === 'number'));
+  const amount = t => t?.matches?.('input') && !t.readOnly && !t.closest('#uxCalc,#cbE') && (t.dataset.amt || /am(oun)?t|open|bal|price|rate/i.test(t.name + ' ' + t.id) || (t.closest('#ff') && t.type === 'number'));
+  const calc = s => { s = s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/([\d.]+)%/g, '($1/100)'); if (!/^[\d.+\-*/() ]+$/.test(s) || /\*\*|\/\//.test(s)) return NaN; try { return Math.round(Function('return ' + s)() * 100) / 100; } catch (e) { return NaN; } };
+  let box = null;
+  const pad = document.createElement('div'), out = document.createElement('div');
+  pad.id = 'kp'; out.id = 'kpR';
+  pad.innerHTML = ['AC', '%', '÷', '⌫', '1', '2', '3', '×', '4', '5', '6', '−', '7', '8', '9', '+', '.', '0', '=', '→'].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('');
+  const st = document.createElement('style');
+  st.textContent = '#kp{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;background:#fff;box-shadow:0 -4px 18px #0004;z-index:2147483000}#kp button{padding:11px 0;border:0;border-radius:8px;font-size:20px;background:#f1f1f7;color:#1f1f2b}#kp button:nth-child(4n),#kp button:nth-child(2),#kp button:nth-child(3){background:#e0e7ff;color:#4f46e5}#kp button:last-child{background:#4f46e5;color:#fff}#kpR{font-size:16px;font-weight:700;color:#1f1f2b;background:#eef;border-radius:8px;padding:4px 10px}#kpR:empty{display:none}';
+  document.head.appendChild(st);
+  const emit = () => ['input', 'change'].forEach(n => box.dispatchEvent(new Event(n, {bubbles: true})));
+  const show = () => { const r = calc(box.value); out.textContent = /[^\d.]/.test(box.value) && !isNaN(r) ? '= ' + r : ''; };
+  function close() { if (!box) return; const r = calc(box.value || ''); if (!isNaN(r) && String(r) !== box.value) { box.value = r; emit(); } box = null; pad.remove(); out.remove(); }
+  function open(t) {
+    if (box === t) return; close(); box = t;
+    if (t.type === 'number') t.type = 'text'; t.dataset.amt = 1; t.inputMode = 'none';
+    (t.closest('dialog[open]') || document.body).appendChild(pad); t.after(out); show(); t.scrollIntoView({block: 'center'});
+  }
   const quiet = () => document.querySelectorAll('input').forEach(t => { if (amount(t) && t.inputMode !== 'none') t.inputMode = 'none'; });
-  new MutationObserver(quiet).observe(document.body, {childList: true, subtree: true}); quiet();
-  document.addEventListener('click', e => { if (amount(e.target)) { e.target.focus(); document.dispatchEvent(new KeyboardEvent('keydown', {key: 'F2'})); } });
+  new MutationObserver(() => { if (box && !box.isConnected) { box = null; pad.remove(); out.remove(); } quiet(); }).observe(document.body, {childList: true, subtree: true}); quiet();
+  document.addEventListener('focusin', e => { if (amount(e.target)) open(e.target); });
+  document.addEventListener('click', e => { if (amount(e.target)) open(e.target); });
+  document.addEventListener('pointerdown', e => { if (box && e.target !== box && !pad.contains(e.target)) close(); }, true);
+  pad.addEventListener('pointerdown', e => e.preventDefault());
+  pad.addEventListener('click', e => {
+    const k = e.target.dataset.k; if (!k || !box) return;
+    if (k === '→') return close();
+    if (k === '=') { const r = calc(box.value); if (!isNaN(r)) { box.value = r; emit(); } return show(); }
+    box.value = k === 'AC' ? '' : k === '⌫' ? box.value.slice(0, -1) : box.value + k; show();
+    if (!isNaN(+box.value)) emit();
+  });
 })();
