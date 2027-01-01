@@ -1720,15 +1720,29 @@ translate(document, LANG);
 (() => {
 const $id = x => document.getElementById(x), F = {sort: 'new'};
 const cashIds = () => new Set([...gdesc('cash'), ...gdesc('bank')]);
-const banks = () => { const g = cashIds(); return S.ledgers.filter(l => g.has(l.group)); };
-const parties = () => { const g = cashIds(); return S.ledgers.filter(l => !g.has(l.group)); };
+const banks = () => { const g = cashIds(); return S.ledgers.filter(l => g.has(l.group) && inOrg(l)); };
+const parties = () => { const g = cashIds(); return S.ledgers.filter(l => !g.has(l.group) && inOrg(l)); };
 const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k) || '[]') : localStorage.setItem(k, JSON.stringify(v));
-const groups = () => [...new Set(['Home Expense', 'Organisation Expense', 'School Expense', ...store('cb_groups'), ...S.vouchers.map(v => v.eg).filter(Boolean)])];
+const groups = () => [...new Set([...cfg().cats, ...S.vouchers.map(v => v.eg).filter(Boolean)])];
+const cfg = () => { const x = BR.cb || {}; return {cats: x.cats || ['Home Expense', 'Organisation Expense', 'School Expense'], books: x.books || ['Main Book'], fields: x.fields || [], show: {party: 1, remark: 1, category: 1, photo: 1, ...x.show}, req: {...x.req}}; };
+const orgs = () => BR.cb?.orgs || [{id: 'o1', name: BR.heading || 'My Organisation', code: 'AB', books: BR.cb?.books || ['Main Book']}];
+const org = () => orgs().find(o => o.id === localStorage.getItem('cb_org')) || orgs()[0];
+const first = () => orgs()[0].id, inOrg = (l, id = org().id) => (l.orgs || [first()]).includes(id);
+const bookOf = v => v.book || org().books[0];
+const userKey = () => me?.uid || '';
+const code = uid => orgs()[0].code + String(M && uid === me?.uid ? 0 : BR.cb?.ids?.[uid] ?? '---').padStart(3, '0');
+const level = (b = book()) => M ? 'full' : BR.cb?.perms?.[userKey()]?.[org().id + '|' + b] || 'default';
+const may = p => level() === 'default' ? can(p) : can(p) && ({create: ['add'], edit: ['add', 'edit'], full: ['add', 'edit', 'del']}[level()] || []).includes(p);
+const myBooks = () => org().books.filter(b => level(b) !== 'none');
+const who = x => x ? `${x.name} (${x.id}, ${x.email}) · ${new Date(x.at).toLocaleString('en-IN')}` : 'Not recorded';
+let BOOK = localStorage.getItem('cb_book') || '';
+const book = () => myBooks().includes(BOOK) ? BOOK : myBooks()[0] || '';
+function calcX(s) { s = s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/([\d.]+)%/g, '($1/100)'); if (!/^[\d.+\-*/() ]+$/.test(s) || /\*\*|\/\//.test(s)) return NaN; try { return Math.round(Function('return ' + s)() * 100) / 100; } catch (e) { return NaN; } }
 const gname = id => S.groups.find(g => g.id === id)?.name || '';
 function rows() {
-  const g = cashIds(), hidden = store('cb_hidden');
-  return S.vouchers.map(v => { const dIn = g.has(LG(v.dr)?.group), cIn = g.has(LG(v.cr)?.group); if (dIn === cIn) return null; const p = LG(dIn ? v.cr : v.dr), m = LG(dIn ? v.dr : v.cr); return {v, in: dIn, party: p?.name || '', group: gname(p?.group), mode: m?.name || '', eg: v.eg || ''}; })
-    .filter(r => r && (!F.from || r.v.date >= F.from) && (!F.to || r.v.date <= F.to) && (!F.type || (F.type === 'Cash In') === r.in) && (!F.party || r.party === F.party) && (!F.group || r.group === F.group) && (!F.mode || r.mode === F.mode) && (F.eg ? r.eg === F.eg : !hidden.includes(r.eg)) && (!F.q || [r.party, r.group, r.mode, r.eg, r.v.nar, r.v.amt, r.v.id].join(' ').toLowerCase().includes(F.q)))
+  const g = cashIds();
+  return S.vouchers.map(v => { const dIn = g.has(LG(v.dr)?.group), cIn = g.has(LG(v.cr)?.group); if (dIn === cIn) return null; const p = LG(dIn ? v.cr : v.dr), m = LG(dIn ? v.dr : v.cr); return {v, in: dIn, party: p?.name || '', group: gname(p?.group), mode: m?.name || '', eg: v.eg || '', by: v.by || ''}; })
+    .filter(r => r && (!F.from || r.v.date >= F.from) && (!F.to || r.v.date <= F.to) && (!F.type || (F.type === 'Cash In') === r.in) && (!F.party || r.party === F.party) && (!F.group || r.group === F.group) && (!F.mode || r.mode === F.mode) && (!F.eg || r.eg === F.eg) && (!F.by || r.by === F.by) && (r.v.org || first()) === org().id && bookOf(r.v) === book() && (!F.q || [r.party, r.group, r.mode, r.eg, r.v.nar, r.v.amt, r.v.id].join(' ').toLowerCase().includes(F.q)))
     .sort((a, b) => F.sort === 'high' ? b.v.amt - a.v.amt : F.sort === 'low' ? a.v.amt - b.v.amt : (F.sort === 'old' ? 1 : -1) * (a.v.date + a.v.id).localeCompare(b.v.date + b.v.id, undefined, {numeric: true}));
 }
 /* numbered, searchable drop-down: type a name or its number */
@@ -1745,21 +1759,21 @@ function combo(box, names, value, onPick, hint) {
 function screen() {
   let d = $id('cbk');
   if (!d) { d = document.createElement('dialog'); d.id = 'cbk'; document.body.appendChild(d); }
-  d.innerHTML = `<div class="cbh"><button type="button" data-a="x">←</button><b>Cash Book</b><button type="button" data-a="f">Filters</button><button type="button" data-a="r">Reports</button></div>
+  d.innerHTML = `<div class="cbh"><button type="button" data-a="x">←</button><select id="cbO">${orgs().map(o => `<option value="${esc(o.id)}" ${o.id === org().id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select><select id="cbB">${myBooks().map(b => `<option value="${esc(b)}" ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select><button type="button" data-a="log">Activity</button>${M ? '<button type="button" data-a="set">⚙</button>' : ''}<button type="button" data-a="f">Filters</button><button type="button" data-a="r">Reports</button></div>
   <div class="cbb"><input id="cbq" placeholder="Search party, group, remark, amount" value="${esc(F.q || '')}"><div id="cbf" hidden><label>From<input type="date" data-f="from" value="${F.from || ''}"></label><label>To<input type="date" data-f="to" value="${F.to || ''}"></label>
-  <label>Entry type<select data-f="type"><option value="">All</option><option>Cash In</option><option>Cash Out</option></select></label><label>Party<span data-c="party"></span></label><label>Account group<span data-c="group"></span></label><label>Expense group<span data-c="eg"></span></label><label>Payment mode<span data-c="mode"></span></label>
+  <label>Entry type<select data-f="type"><option value="">All</option><option>Cash In</option><option>Cash Out</option></select></label><label>Party<span data-c="party"></span></label><label>Account group<span data-c="group"></span></label><label>Category<span data-c="eg"></span></label><label>Member<span data-c="by"></span></label><label>Payment mode<span data-c="mode"></span></label>
   <label>Sort<select data-f="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="high">Amount: high to low</option><option value="low">Amount: low to high</option></select></label><button type="button" data-a="clear">Clear filters</button></div><div id="cbr" hidden></div><div id="cbL"></div></div>
   <div class="cbf"><button type="button" data-a="in">+ Cash In</button><button type="button" data-a="out">− Cash Out</button></div>`;
   d.querySelectorAll('select[data-f]').forEach(s => s.value = F[s.dataset.f] || '');
-  const opts = {party: parties().map(l => l.name), group: [...new Set(parties().map(l => gname(l.group)))], eg: groups(), mode: banks().map(l => l.name)};
+  const opts = {party: parties().map(l => l.name), group: [...new Set(parties().map(l => gname(l.group)))], eg: groups(), by: [...new Set(S.vouchers.map(v => v.by).filter(Boolean))], mode: banks().map(l => l.name)};
   d.querySelectorAll('[data-c]').forEach(x => combo(x, opts[x.dataset.c], F[x.dataset.c], v => { F[x.dataset.c] = v; list(); }, 'All'));
   d.oninput = e => { if (e.target.id === 'cbq') { F.q = e.target.value.toLowerCase(); list(); } };
-  d.onchange = e => { const k = e.target.dataset.f; if (k) { F[k] = e.target.value; list(); } };
+  d.onchange = e => { if (e.target.id === 'cbO') { localStorage.setItem('cb_org', e.target.value); BOOK = ''; return screen(); } if (e.target.id === 'cbB') { BOOK = e.target.value; localStorage.setItem('cb_book', BOOK); return list(); } const k = e.target.dataset.f; if (k) { F[k] = e.target.value; list(); } };
   d.onclick = e => {
     const row = e.target.closest('[data-v]'), a = e.target.closest('button')?.dataset.a;
-    if (row) { d.close(); return vForm(row.dataset.v); }
+    if (row) { const v = S.vouchers.find(x => x.id === row.dataset.v); return entry(!!cashIds().has(LG(v.dr)?.group), v); }
     if (a === 'x') d.close(); else if (a === 'in' || a === 'out') entry(a === 'in'); else if (a === 'f') $id('cbf').hidden = !$id('cbf').hidden;
-    else if (a === 'r') report(); else if (a === 'clear') { Object.keys(F).forEach(k => delete F[k]); F.sort = 'new'; screen(); }
+    else if (a === 'r') report(); else if (a === 'set') settings(); else if (a === 'log') activity(); else if (a === 'clear') { Object.keys(F).forEach(k => delete F[k]); F.sort = 'new'; screen(); }
     else if (a === 'pdf' || a === 'csv') output(a);
   };
   list(); if (!d.open) d.showModal();
@@ -1769,50 +1783,121 @@ function list() {
   $id('cbL').innerHTML = `<div class="cbt"><div>Cash In<b class="g">₹ ${fmt(tin)}</b></div><div>Cash Out<b class="r">₹ ${fmt(tout)}</b></div><div>Net<b>₹ ${fmt(tin - tout)}</b></div></div><small>${r.length} entries</small>` +
     r.map(x => `<div class="cbe" data-v="${esc(x.v.id)}"><span><b>${esc(x.party)}</b><br><small>${esc(x.v.nar || '')}<br>${displayDate(x.v.date)} · ${esc(x.mode)}${x.eg ? ' · ' + esc(x.eg) : ''}</small></span><b class="${x.in ? 'g' : 'r'}">₹ ${fmt(x.v.amt)}</b></div>`).join('');
 }
-function entry(isIn) {
-  if (!can('add')) return alert('You do not have permission to add entries');
-  const d = document.createElement('dialog'); d.id = 'cbE'; let party = '', eg = '', mode = banks()[0]?.name || '';
-  d.innerHTML = `<h3 class="${isIn ? 'g' : 'r'}">Add ${isIn ? 'Cash In' : 'Cash Out'} Entry</h3><form><label>Date<input type="date" name="date" value="${today()}" required></label>
-  <label>Amount<span class="cbam"><input type="number" name="amt" step="0.01" min="0.01" inputmode="decimal" required><button type="button" data-a="calc">🧮</button></span></label>
-  <label>Party / Account<span id="cbP"></span></label><label>Remark<input name="nar"></label><label>Expense group<span id="cbG"></span></label>
-  <div class="cbc"><button type="button" data-a="ng">+ Group</button><button type="button" data-a="hg">Hide / show group</button></div>
-  <div>Payment mode</div><div class="cbc">${banks().map(l => `<button type="button" data-m="${esc(l.name)}" class="${l.name === mode ? 'on' : ''}">${esc(l.name)}</button>`).join('')}</div>
-  <div class="cbc"><button type="submit" value="new">Save & Add New</button><button type="submit" class="on">Save</button><button type="button" data-a="no">Cancel</button></div></form>`;
+function entry(isIn, old) {
+  if (!book() || (old ? false : !may('add'))) return alert('You do not have permission for this');
+  const C = cfg(), d = document.createElement('dialog'); d.id = 'cbE';
+  const g = cashIds(), cur = old ? {party: LG(isIn ? old.cr : old.dr)?.name, mode: LG(isIn ? old.dr : old.cr)?.name} : {};
+  let party = cur.party || '', eg = old?.eg || '', mode = cur.mode || banks()[0]?.name || '', photo = old?.photo || '';
+  const star = k => C.req[k] ? ' *' : '', now = new Date().toTimeString().slice(0, 5);
+  d.innerHTML = `<div class="cbh"><button type="button" data-a="no">←</button><b class="${isIn ? 'g' : 'r'}">${old ? 'Edit' : 'Add'} ${isIn ? 'Cash In' : 'Cash Out'} Entry</b>${old && may('del') ? '<button type="button" data-a="del">🗑</button>' : ''}</div><form><div class="cbb">
+  <div class="cbc"><label>Date<input type="date" name="date" value="${old?.date || today()}" required></label><label>Time<input type="time" name="time" value="${old?.time || now}"></label></div>
+  <label>Amount *<input name="amt" inputmode="none" value="${old?.amt ?? ''}" autocomplete="off"><small id="cbR"></small></label>
+  <label ${C.show.party ? '' : 'hidden'}>Party / Account *<span id="cbP"></span></label>${M ? '<button type="button" data-a="np">+ New party</button>' : ''}
+  <label ${C.show.remark ? '' : 'hidden'}>Remark${star('remark')}<span class="cbam"><input name="nar" value="${esc(old?.nar || '')}"><button type="button" data-a="mic">🎤</button></span></label>
+  <label ${C.show.photo ? '' : 'hidden'}>📎 Attach image<input type="file" accept="image/*" id="cbF"><img id="cbI" src="${esc(photo)}" ${photo ? '' : 'hidden'} style="max-width:100%"></label>
+  <label ${C.show.category ? '' : 'hidden'}>Category${star('category')}<span id="cbG"></span></label>
+  ${old ? `<p><small>ID: ${esc(code(userKey()))}<br>Created: ${esc(who(old.made))}<br>Edited: ${esc(who(old.edited))}</small></p>` : ''}<div>Payment mode</div><div class="cbc">${banks().map(l => `<button type="button" data-m="${esc(l.name)}" class="${l.name === mode ? 'on' : ''}">${esc(l.name)}</button>`).join('')}${M ? '<button type="button" data-a="nm">Add new ▾</button>' : ''}</div>
+  ${C.fields.map((f, i) => `<label>${esc(f.name)}${f.req ? ' *' : ''}${f.type === 'Dropdown' ? `<select name="c${i}" ${f.req ? 'required' : ''}><option value="">Select</option>${(f.opts || []).map(o => `<option ${old?.cf?.[f.name] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input name="c${i}" type="${f.type === 'Number' ? 'number' : 'text'}" step="any" value="${esc(old?.cf?.[f.name] ?? '')}" ${f.req ? 'required' : ''}>`}</label>`).join('')}
+  </div><div class="cbf">${old ? (may('edit') ? '<button type="submit" class="on">Update</button>' : '') : '<button type="submit" value="new">Save & add new</button><button type="submit" class="on">Save</button>'}</div>
+  <div class="cbk4" hidden>${['AC', '%', '÷', '⌫', '1', '2', '3', '×', '4', '5', '6', '−', '7', '8', '9', '+', '.', '0', '=', '→'].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div></form>`;
   document.body.appendChild(d); d.showModal(); d.onclose = () => d.remove();
-  combo($id('cbP'), parties().map(l => l.name), '', v => party = v, 'Type name or number');
-  const fill = () => combo($id('cbG'), groups().filter(g => !store('cb_hidden').includes(g)), eg, v => eg = v, 'Optional'); fill();
+  const amt = d.querySelector('[name=amt]'), pad = d.querySelector('.cbk4');
+  amt.onfocus = amt.onclick = () => pad.hidden = false;
+  const show = () => { const r = calcX(amt.value); $id('cbR').textContent = /[^\d.]/.test(amt.value) && !isNaN(r) ? '= ' + r : ''; }; amt.oninput = show;
+  d.addEventListener('focusin', e => { if (e.target !== amt && !e.target.closest('.cbk4')) pad.hidden = true; });
+  combo($id('cbP'), parties().map(l => l.name), party, v => party = v, 'Type name or number');
+  combo($id('cbG'), groups(), eg, v => eg = v, 'Select category');
+  $id('cbF').onchange = e => createImageBitmap(e.target.files[0]).then(im => { const k = Math.min(1, 700 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', .55); $id('cbI').src = photo; $id('cbI').hidden = false; }).catch(() => alert('Could not read this image'));
+  const addLedger = (label, grp) => { const n = (prompt(label) || '').trim(); if (!n || S.ledgers.some(l => l.name === n) || !grp) return ''; S.ledgers.push({id: 'l' + Date.now().toString(36), name: n, group: grp, open: 0, orgs: [org().id]}); save(); return n; };
   d.onclick = e => {
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k, a = b.dataset.a;
+    if (k) { if (k === 'AC') amt.value = ''; else if (k === '⌫') amt.value = amt.value.slice(0, -1); else if (k === '=' || k === '→') { const r = calcX(amt.value); if (!isNaN(r)) amt.value = r; if (k === '→') pad.hidden = true; } else amt.value += k; return show(); }
     if (b.dataset.m) { mode = b.dataset.m; d.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); }
-    else if (b.dataset.a === 'no') d.close();
-    else if (b.dataset.a === 'calc') { d.querySelector('[name=amt]').focus(); document.dispatchEvent(new KeyboardEvent('keydown', {key: 'F2'})); }
-    else if (b.dataset.a === 'ng') { const n = (prompt('New group name') || '').trim(); if (n) { store('cb_groups', [...new Set([...store('cb_groups'), n])]); eg = n; fill(); } }
-    else if (b.dataset.a === 'hg') { const n = (prompt('Group to hide or show:\n' + groups().join('\n'), eg) || '').trim(); if (groups().includes(n)) { const h = store('cb_hidden'); store('cb_hidden', h.includes(n) ? h.filter(x => x !== n) : [...h, n]); alert(h.includes(n) ? 'Group shown' : 'Group hidden'); eg = ''; fill(); } }
+    else if (a === 'no') d.close();
+    else if (a === 'np') { const n = addLedger('New party name', gdesc('dbt')[0]); if (n) { party = n; combo($id('cbP'), parties().map(l => l.name), n, v => party = v, 'Type name or number'); } }
+    else if (a === 'nm') { const n = addLedger('New payment mode (bank / wallet)', gdesc('bank')[0]); if (n) { b.insertAdjacentHTML('beforebegin', `<button type="button" data-m="${esc(n)}">${esc(n)}</button>`); } }
+    else if (a === 'del') { if (confirm('Delete this entry? This cannot be undone.')) { S.vouchers = S.vouchers.filter(v => v !== old); save(); render(); d.close(); list(); } }
+    else if (a === 'mic') { const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return alert('Voice typing is not supported here'); const r = new R(); r.lang = 'hi-IN'; r.onresult = x => d.querySelector('[name=nar]').value += x.results[0][0].transcript; r.start(); }
   };
   d.querySelector('form').onsubmit = e => {
-    e.preventDefault(); const f = new FormData(e.target), p = parties().find(l => l.name === party), m = banks().find(l => l.name === mode), amt = Math.round(f.get('amt') * 100) / 100;
-    if (!p || !m) return alert('Select a party / account and a payment mode from the list'); if (!(amt > 0)) return alert('Enter a valid amount');
-    const type = isIn ? 'Receipt' : 'Payment', v = {id: newVid(type), date: f.get('date'), type, dr: isIn ? m.id : p.id, cr: isIn ? p.id : m.id, amt, nar: f.get('nar').trim()};
-    if (eg) v.eg = eg; S.vouchers.push(v); save(); render(); const again = e.submitter?.value === 'new'; d.close(); list(); if (again) entry(isIn);
+    e.preventDefault(); const f = new FormData(e.target), p = parties().find(l => l.name === party), m = banks().find(l => l.name === mode), n = calcX(amt.value), nar = f.get('nar').trim();
+    if (!(n > 0)) return alert('Enter a valid amount'); if (!p || !m) return alert('Select a party / account and a payment mode from the list');
+    if (C.show.remark && C.req.remark && !nar) return alert('Remark is required'); if (C.show.category && C.req.category && !eg) return alert('Category is required');
+    const type = isIn ? 'Receipt' : 'Payment', v = {...old, id: old?.id || newVid(type), date: f.get('date'), time: f.get('time'), type: old?.type || type, dr: isIn ? m.id : p.id, cr: isIn ? p.id : m.id, amt: n, nar, eg, photo, org: old?.org || org().id, book: old?.book || book(), by: old?.by || myName || me.email.split('@')[0], cf: Object.fromEntries(C.fields.map((x, i) => [x.name, f.get('c' + i) || '']))};
+    if (old) S.vouchers[S.vouchers.indexOf(old)] = v; else S.vouchers.push(v); save(); render(); const again = e.submitter?.value === 'new'; d.close(); list(); if (again) entry(isIn);
   };
 }
-const COLS = {date: 'Date', party: 'Party', group: 'Account Group', eg: 'Expense Group', nar: 'Remark', mode: 'Mode', in: 'Cash In', out: 'Cash Out'};
+async function settings() {
+  const C = cfg(); C.orgs = JSON.parse(JSON.stringify(orgs())); C.ids = {...BR.cb?.ids, [userKey()]: 0}; C.perms = JSON.parse(JSON.stringify(BR.cb?.perms || {}));
+  const users = (await db.ref('users').once('value').catch(() => null))?.val() || {};
+  Object.keys(users).forEach(u => C.ids[u] ??= Math.max(0, ...Object.values(C.ids)) + 1);
+  const o = C.orgs.find(x => x.id === org().id), d = document.createElement('dialog'); d.id = 'cbE';
+  const clean = n => (n || '').replace(/[.#$\/\[\]|<>]/g, ' ').trim();
+  const list = (k, arr, t) => `<h4>${t}</h4>${arr.map((x, i) => `<div class="cbc"><span style="flex:1">${esc(x.name ? x.name + ' (' + x.type + ')' : x)}</span><button type="button" data-rm="${k}:${i}">✕</button></div>`).join('')}<button type="button" data-add="${k}">+ Add</button>`;
+  const arr = k => k === 'books' ? o.books : C[k];
+  const draw = () => d.innerHTML = `<h3>${esc(o.name)} · ${esc(o.code)}000</h3><div class="cbc"><button type="button" data-a="org">+ Organisation</button><button type="button" data-a="ren">Name / code</button></div>${list('books', o.books, 'Books')}${list('cats', C.cats, 'Categories')}${list('fields', C.fields, 'Custom fields')}
+  <h4>Entry fields</h4>${['remark', 'category', 'photo'].map(k => `<div class="cbc"><span style="flex:1">${k}</span><label><input type="checkbox" data-s="show:${k}" ${C.show[k] ? 'checked' : ''} style="width:auto"> Show</label><label><input type="checkbox" data-s="req:${k}" ${C.req[k] ? 'checked' : ''} style="width:auto"> Required</label></div>`).join('')}
+  <h4>Users and book access</h4>${Object.entries(users).map(([u, x]) => `<details><summary>${esc(o.code + String(C.ids[u]).padStart(3, '0'))} · ${esc(x.name)}<br><small>${esc(x.email)}</small></summary>${o.books.map(b => `<label>${esc(b)}<select data-u="${esc(u)}" data-b="${esc(b)}">${[['default', 'As in user settings'], ['none', 'No access'], ['view', 'View only'], ['create', 'Create'], ['edit', 'Create + Edit'], ['full', 'Create + Edit + Delete']].map(([v, n]) => `<option value="${v}" ${(C.perms[u]?.[o.id + '|' + b] || 'default') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</details>`).join('') || '<p>No users yet</p>'}
+  <h4>Import ledgers into this organisation</h4><select id="cbS">${C.orgs.filter(x => x !== o).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><div class="cbc"><button type="button" data-a="imp">Without entries</button><button type="button" data-a="impe">With entries</button></div>
+  <div class="cbc"><button type="button" class="on" data-a="ok">Save for everyone</button><button type="button" data-a="no">Close</button></div>`;
+  draw(); document.body.appendChild(d); d.showModal(); d.onclose = () => d.remove();
+  const persist = () => db.ref('public/brand/cb').set(C).then(() => { BR.cb = C; });
+  d.onchange = e => { const t = e.target; if (t.dataset.u) (C.perms[t.dataset.u] ??= {})[o.id + '|' + t.dataset.b] = t.value; const [k, f] = (t.dataset.s || '').split(':'); if (k) C[k][f] = t.checked ? 1 : 0; };
+  d.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
+    try {
+      if (b.dataset.rm) { const [k, i] = b.dataset.rm.split(':'); if (k !== 'books' || o.books.length > 1) arr(k).splice(i, 1); draw(); }
+      else if (b.dataset.add) { const k = b.dataset.add, n = clean(prompt('Name')); if (!n) return; if (k !== 'fields') arr(k).push(n); else { const type = ['Text', 'Number', 'Dropdown'][+prompt('Type: 1 Text, 2 Number, 3 Dropdown', '1') - 1] || 'Text'; C.fields.push({name: n, type, req: confirm('Required field?'), opts: type === 'Dropdown' ? (prompt('Options, separated by commas') || '').split(',').map(x => x.trim()).filter(Boolean) : []}); } draw(); }
+      else if (a === 'org') { const n = clean(prompt('Organisation name')); if (!n) return; const id = 'o' + Date.now().toString(36); C.orgs.push({id, name: n, code: o.code, books: ['Main Book']}); const g = gdesc('cash'); S.ledgers.filter(l => g.includes(l.group)).forEach(l => l.orgs = [...new Set([...(l.orgs || [first()]), id])]); save(); await persist(); localStorage.setItem('cb_org', id); d.close(); screen(); }
+      else if (a === 'ren') { o.name = clean(prompt('Organisation name', o.name)) || o.name; const c = (prompt('Two letter ID code', o.code) || '').toUpperCase(); if (/^[A-Z]{2}$/.test(c)) o.code = c; draw(); }
+      else if (a === 'imp' || a === 'impe') {
+        const src = $id('cbS').value; if (!src) return alert('Add another organisation first');
+        if (a === 'impe' && !confirm('Entries will be COPIED. Trial Balance and Balance Sheet will then count them twice. Continue?')) return;
+        S.ledgers.filter(l => inOrg(l, src)).forEach(l => l.orgs = [...new Set([...(l.orgs || [first()]), o.id])]);
+        if (a === 'impe') { const have = new Set(S.vouchers.filter(v => v.org === o.id).map(v => v.copyOf)); S.vouchers.filter(v => (v.org || first()) === src && !have.has(v.id)).forEach(v => S.vouchers.push({...v, id: newVid(v.type), org: o.id, book: o.books[0], copyOf: v.id})); }
+        save(); render(); alert('Imported');
+      }
+      else if (a === 'no') d.close();
+      else if (a === 'ok') { await persist(); d.close(); screen(); alert('Saved'); }
+    } catch (x) { alert(x.message); }
+  };
+}
+function activity() {
+  const d = document.createElement('dialog'); d.id = 'cbE';
+  const at = v => v.edited?.at || v.made?.at || 0, list = S.vouchers.filter(v => (v.org || first()) === org().id && at(v) && (M || level(bookOf(v)) !== 'none')).sort((a, b) => at(b) - at(a));
+  d.innerHTML = `<div class="cbb"><h3>Activity</h3>${list.map(v => `<div class="cbe"><span><b>${esc(v.id)} · ₹ ${fmt(v.amt)}</b><br><small>Created: ${esc(who(v.made))}${v.edited ? '<br>Edited: ' + esc(who(v.edited)) : ''}</small></span></div>`).join('') || '<p>No activity yet</p>'}<button type="button">Close</button></div>`;
+  d.onclick = e => { if (e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); document.body.appendChild(d); d.showModal();
+}
+/* who created / edited each entry, for every entry screen */
+const sig = v => JSON.stringify({...v, made: 0, edited: 0}), stamp = v => JSON.stringify([v.made, v.edited]);
+const seen = new Map(S.vouchers.map(v => [v.id, [sig(v), stamp(v)]])), plain = window.save;
+window.save = function () {
+  if (me) S.vouchers.forEach(v => {
+    const old = seen.get(v.id), x = {name: (!M && prof?.name) || me.displayName || me.email.split('@')[0], email: me.email, id: code(me.uid), at: Date.now()};
+    if (!old) v.made ??= x; else if (old[0] !== sig(v) && old[1] === stamp(v)) v.edited = x;
+    seen.set(v.id, [sig(v), stamp(v)]);
+  });
+  return plain.apply(this, arguments);
+};
+const COLS = {date: 'Date', time: 'Time', by: 'Member', bal: 'Balance', party: 'Party', group: 'Account Group', eg: 'Category', nar: 'Remark', mode: 'Mode', in: 'Cash In', out: 'Cash Out'};
 function report() {
   const x = $id('cbr'); x.hidden = !x.hidden;
-  x.innerHTML = `<p>The filters above apply to this report.</p>${Object.entries(COLS).map(([k, n]) => `<label class="cbk"><input type="checkbox" value="${k}" checked> ${n}</label>`).join('')}<div class="cbc"><button type="button" data-a="pdf" class="on">PDF / Print</button><button type="button" data-a="csv">Excel (CSV)</button></div>`;
+  x.innerHTML = `<p>The filters above apply to this report.</p><label>Report type<select id="cbT"><option value="">All entries</option><option value="date">Day-wise summary</option><option value="party">Party-wise summary</option><option value="eg">Category-wise summary</option><option value="mode">Payment mode summary</option></select></label>${Object.entries(COLS).map(([k, n]) => `<label class="cbk"><input type="checkbox" value="${k}" checked> ${n}</label>`).join('')}<div class="cbc"><button type="button" data-a="pdf" class="on">PDF / Print</button><button type="button" data-a="csv">Excel (CSV)</button></div>`;
 }
 function output(kind) {
-  const c = [...document.querySelectorAll('#cbr input:checked')].map(x => x.value), r = rows();
-  const val = (x, k) => k === 'date' ? displayDate(x.v.date) : k === 'nar' ? x.v.nar || '' : k === 'in' ? (x.in ? x.v.amt : '') : k === 'out' ? (x.in ? '' : x.v.amt) : x[k];
+  const c = [...document.querySelectorAll('#cbr input:checked')].map(x => x.value), r = rows(), by = $id('cbT').value;
+  let run = 0; [...r].sort((a, b) => (a.v.date + (a.v.time || '')).localeCompare(b.v.date + (b.v.time || ''))).forEach(x => x.bal = run += x.in ? x.v.amt : -x.v.amt);
+  const val = (x, k) => k === 'date' ? displayDate(x.v.date) : k === 'nar' ? x.v.nar || '' : k === 'time' ? x.v.time || '' : k === 'in' ? (x.in ? x.v.amt : '') : k === 'out' ? (x.in ? '' : x.v.amt) : x[k];
   const total = c.map((k, i) => k === 'in' || k === 'out' ? r.reduce((a, x) => a + (x.in === (k === 'in') ? x.v.amt : 0), 0) : i ? '' : 'Total');
-  const data = [c.map(k => COLS[k]), ...r.map(x => c.map(k => val(x, k))), total];
+  let data = [c.map(k => COLS[k]), ...r.map(x => c.map(k => val(x, k))), total];
+  if (by) { const m = {}; r.forEach(x => { const key = by === 'date' ? displayDate(x.v.date) : x[by] || 'None'; m[key] ??= [0, 0]; m[key][x.in ? 0 : 1] += x.v.amt; }); data = [[COLS[by], 'Cash In', 'Cash Out', 'Balance'], ...Object.entries(m).map(([k, v]) => [k, v[0], v[1], v[0] - v[1]])]; }
   if (kind === 'csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + data.map(l => l.map(v => { let s = String(v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }).join(',')).join('\n')])); a.download = 'cash-book.csv'; return a.click(); }
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0';
-  f.srcdoc = `<meta charset="utf-8"><style>body{font:12px sans-serif}table{width:100%;border-collapse:collapse}td{border:1px solid #999;padding:4px}tr:first-child{font-weight:700}</style><h2>Cash Book</h2><table>${data.map(l => `<tr>${l.map(v => `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('')}</table>`;
+  f.srcdoc = `<meta charset="utf-8"><style>body{font:12px sans-serif}table{width:100%;border-collapse:collapse}td{border:1px solid #999;padding:4px}tr:first-child{font-weight:700}</style><h2>${esc(BR.heading || 'Account Diary')}</h2><h3>${esc(book())}</h3><table>${data.map(l => `<tr>${l.map(v => `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('')}</table>`;
   f.onload = () => { setTimeout(() => { f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300); }; document.body.appendChild(f);
 }
 const css = document.createElement('style');
-css.textContent = `#cbk{width:100%;max-width:600px;height:100%;max-height:100%;margin:auto;padding:0;border:0;background:#f5f5fa;color:#1f1f2b}#cbk[open]{display:flex;flex-direction:column}.cbh{display:flex;gap:8px;align-items:center;padding:10px;background:#fff;box-shadow:0 1px 6px #0002}.cbh b{flex:1;font-size:19px}.cbb{flex:1;overflow:auto;padding:10px}.cbf{display:flex;gap:10px;padding:10px;background:#fff}
+css.textContent = `#cbE{padding:0!important}#cbE>h3,#cbE>h4,#cbE>div,#cbE>button{margin-left:14px;margin-right:14px}#cbE form{display:flex;flex-direction:column;max-height:calc(94vh - 60px)}#cbE .cbb{flex:1;overflow:auto;padding:12px}#cbE .cbf{display:flex;gap:10px;padding:10px}#cbE .cbf button{flex:1}.cbk4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px}.cbk4[hidden]{display:none}#cbE .cbk4 button{font-size:20px;color:#1f1f2b}#cbE .cbk4 button:last-child{background:#4f46e5;color:#fff}#cbB,#cbO{flex:1;min-width:0;width:auto!important}.cbh{flex-wrap:wrap}#cbk{width:100%;max-width:600px;height:100%;max-height:100%;margin:auto;padding:0;border:0;background:#f5f5fa;color:#1f1f2b}#cbk[open]{display:flex;flex-direction:column}.cbh{display:flex;gap:8px;align-items:center;padding:10px;background:#fff;box-shadow:0 1px 6px #0002}.cbh b{flex:1;font-size:19px}.cbb{flex:1;overflow:auto;padding:10px}.cbf{display:flex;gap:10px;padding:10px;background:#fff}
 #cbk button,#cbE button{border:1px solid #c9c9e0;border-radius:10px;background:#fff;color:#4f46e5;padding:10px 12px;font-weight:700}#cbk .cbf button{flex:1;color:#fff;background:#137a3f;border:0}#cbk .cbf button+button{background:#b3261e}#cbk input,#cbk select,#cbE input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #c9c9e0;border-radius:10px;background:#fff;color:#1f1f2b;font:inherit}#cbk label,#cbE label{display:block;margin:8px 0}#cbk .cbk{display:inline-block;margin-right:10px}#cbk .cbk input{width:auto}
 .cbt{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;background:#fff;border-radius:14px;padding:10px;margin:8px 0}.cbt b{display:block}.cbe{display:flex;justify-content:space-between;gap:8px;background:#fff;border:1px solid #e0e0ee;border-radius:14px;padding:11px;margin:8px 0;cursor:pointer}#cbk .g,#cbE .g{color:#137a3f}#cbk .r,#cbE .r{color:#b3261e}
 .cbl{max-height:180px;overflow:auto;border:1px solid #c9c9e0;border-radius:10px;background:#fff}#cbk .cbl button,#cbE .cbl button{display:block;width:100%;text-align:left;border:0;color:#1f1f2b}#cbE{width:min(460px,96vw);max-height:94vh;border:0;border-radius:18px;padding:14px;background:#fff;color:#1f1f2b}.cbam{display:flex;gap:6px}.cbc{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}#cbE .cbc .on{background:#4f46e5;color:#fff}`;
@@ -1820,4 +1905,12 @@ document.head.appendChild(css);
 const add = () => { const w = document.querySelector('.dash-wrap'); if (!w || $id('cbOpen')) return; const b = document.createElement('button'); b.id = 'cbOpen'; b.type = 'button'; b.textContent = '💵 Cash Book'; b.style.cssText = 'display:block;width:100%;margin:8px 0;padding:15px;border:0;border-radius:14px;background:#4f46e5;color:#fff;font:inherit;font-size:18px;font-weight:700'; b.onclick = screen; w.insertBefore(b, w.children[1] || null); };
 new MutationObserver(add).observe(document.body, {childList: true, subtree: true}); add();
 })();
+})();
+
+/* tapping an amount box in the old entry screens opens the calculator */
+(() => {
+  const amount = t => t?.matches?.('input') && !t.closest('#uxCalc,#cbE,#cbk') && !t.readOnly && !t.disabled && (/am(oun)?t/i.test(t.name + ' ' + t.id) || (t.closest('#ff') && t.type === 'number'));
+  const quiet = () => document.querySelectorAll('input').forEach(t => { if (amount(t) && t.inputMode !== 'none') t.inputMode = 'none'; });
+  new MutationObserver(quiet).observe(document.body, {childList: true, subtree: true}); quiet();
+  document.addEventListener('click', e => { if (amount(e.target)) { e.target.focus(); document.dispatchEvent(new KeyboardEvent('keydown', {key: 'F2'})); } });
 })();
