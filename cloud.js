@@ -1941,7 +1941,7 @@ function sheet(html, onClick) {
   d.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'x') return d.close(); try { await onClick(b, d); } catch (x) { alert(x.message); } };
   d.onclose = () => d.remove(); document.body.appendChild(d); d.showModal(); return d;
 }
-const done = d => { d.close(); brandOrg(); document.getElementById('obar')?.remove(); render(); bar(); };
+const done = d => { d.close(); brandOrg(); document.getElementById('obar')?.remove(); document.getElementById('obV')?.remove(); render(); bar(); };
 async function members(name) {
   const C = config(), o = C.orgs.find(x => x.id === org().id), k = o.id + '|' + name;
   const users = (await db.ref('users').once('value')).val() || {};
@@ -1960,7 +1960,10 @@ function bookMenu(name) {
       copyRoles(o.id + '|' + name, o.id + '|' + n);
       if (a === 'dup') o.books.push(n); else { o.books[o.books.indexOf(name)] = n; mine.forEach(v => v.book = n); localStorage.setItem('cb_book', n); BOOK = n; }
     } else if (a === 'del') {
-      if (o.books.length < 2) return alert('An organisation needs one book'); if (mine.length) return alert(`This book has ${mine.length} entries. Delete or move them first.`);
+      if (o.books.length < 2) return alert('An organisation needs one book. Add another book first.');
+      if ((prompt(`This deletes the book and its ${mine.length} entries. Type the book name to confirm:\n${name}`) || '').trim() !== name) return alert('Not deleted');
+      await trash('Book', `${name} (${o.name})`, {orgs: [{...o, books: [name]}], vouchers: mine});
+      if (mine.length) S.vouchers = S.vouchers.filter(v => !mine.includes(v));
       o.books.splice(o.books.indexOf(name), 1);
     } else {
       if (mine.length) return alert('Only an empty book can be moved, because its ledgers stay in this organisation');
@@ -1985,22 +1988,28 @@ function importLedgers() {
   });
 }
 function bar() {
-  const w = document.querySelector('.dash-wrap'); if (!w || document.getElementById('obar')) return;
-  const x = document.createElement('div'); x.id = 'obar'; x.className = 'obr'; brandOrg();
-  x.innerHTML = `<button type="button" data-a="pick" class="obp">🏢 <b>${esc(org().name)}</b> ▾<br><small>Tap to switch organisation</small></button><span class="obl"><select id="obB">${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${M ? '<button type="button" data-a="menu">⋮</button><button type="button" data-a="bk">+ Book</button>' : ''}</span>`;
-  x.onchange = e => { BOOK = e.target.value; localStorage.setItem('cb_book', BOOK); x.remove(); render(); bar(); };
+  const h = document.querySelector('.dash-wrap .dash-head h2'); if (!h || h.querySelector('#obar')) return; brandOrg();
+  [...h.childNodes].forEach(n => { if (n.nodeType === 3) n.remove(); });
+  const x = document.createElement('span'); x.id = 'obar';
+  x.innerHTML = `<button type="button" data-a="pick" class="obt">${esc(org().name)} ▾</button><select id="obB" aria-label="Book">${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${M ? '<button type="button" data-a="menu">⋮</button><button type="button" data-a="bk">+ Book</button>' : ''}`;
+  x.onchange = e => { BOOK = e.target.value; localStorage.setItem('cb_book', BOOK); x.remove(); document.getElementById('obV')?.remove(); render(); bar(); };
   x.onclick = async e => {
     const a = e.target.closest('button')?.dataset.a; if (!a) return;
     if (a === 'pick') return picker(); if (a === 'menu') return bookMenu(book());
     const n = clean(prompt('Book name (for example Cash Book)')); if (!n) return;
     const C = config(), o = C.orgs.find(y => y.id === org().id); if (o.books.includes(n)) return; o.books.push(n); BOOK = n; localStorage.setItem('cb_book', n);
-    try { await push(C); x.remove(); render(); bar(); } catch (err) { alert(err.message); }
+    try { await push(C); x.remove(); document.getElementById('obV')?.remove(); render(); bar(); } catch (err) { alert(err.message); }
   };
-  w.prepend(x);
+  h.appendChild(x);
+  h.insertAdjacentHTML('afterend', '<small id="obV" style="opacity:.7">v30</small>');
 }
+window.orgSettings = () => { try { (0, eval)('drawer')(false); } catch (e) {} picker(); };
+const obCss = document.createElement('style');
+obCss.textContent = '.dash-head h2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#obar{display:contents}#obar button,#obar select{font:inherit;font-size:15px;font-weight:700;border:1px solid #ffffff88;border-radius:10px;background:#ffffff22;color:#fff;padding:7px 10px;max-width:100%}#obar .obt{font-size:21px}#obar option{color:#111}';
+document.head.appendChild(obCss);
 /* ---- v25: organisation switcher at the top, details form, import, full backup ---- */
 let INFO = {};
-auth.onAuthStateChanged(u => u && db.ref('orginfo').on('value', x => { INFO = x.val() || {}; document.getElementById('obar')?.remove(); bar(); }, () => {}));
+auth.onAuthStateChanged(u => u && db.ref('orginfo').on('value', x => { INFO = x.val() || {}; document.getElementById('obar')?.remove(); document.getElementById('obV')?.remove(); bar(); }, () => {}));
 const FIELDS = [['name', 'Organisation name *'], ['type', 'Organisation type'], ['address', 'Address'], ['phone', 'Phone number'], ['email', 'Email'], ['gst', 'GST number']];
 /* the app's report header reads the global `org`: fill it from the selected organisation */
 const appOrg = (0, eval)('org'), baseOrg = {...appOrg};
@@ -2029,11 +2038,55 @@ function orgForm(id) {
   let logo = old.logo || '';
   d.querySelector('[name=logo]').onchange = e => shrinkLogo(e.target.files[0]).then(u => { logo = u; const i = d.querySelector('#lg'); i.src = u; i.hidden = false; }).catch(() => alert('Could not read this image'));
 }
+/* a copy goes to the server before anything is deleted; if that fails, nothing is deleted */
+const safety = () => db.ref('orgbackup/deleted').set(JSON.stringify({at: Date.now(), ledgers: S.ledgers, vouchers: S.vouchers, groups: S.groups, orgs: orgs(), info: INFO}));
+/* one record per deletion, so any of them can be brought back */
+const trash = (kind, name, data) => db.ref('orgbackup/trash/' + uid('t')).set({at: Date.now(), by: me.email, kind, name, data: JSON.stringify(data)});
+function addBack(d) {
+  let n = 0;
+  (d.ledgers || []).forEach(l => { if (!S.ledgers.some(x => x.id === l.id)) { S.ledgers.push(l); n++; } });
+  (d.vouchers || []).forEach(v => { if (!S.vouchers.some(x => x.id === v.id)) { S.vouchers.push(v); n++; } });
+  return n;
+}
+async function restore(data) {
+  const C = config();
+  (data.orgs || []).forEach(o => { const t = C.orgs.find(x => x.id === o.id); if (!t) C.orgs.push(o); else o.books.forEach(b => { if (!t.books.includes(b)) t.books.push(b); }); });
+  for (const [u, p] of Object.entries(data.perms || {})) C.perms[u] = {...p, ...C.perms[u]};
+  await push(C);
+  for (const [id, x] of Object.entries(data.info || {})) if (!INFO[id]) { await db.ref('orginfo/' + id).set(x); INFO[id] = x; }
+  const n = addBack(data); save(); return n;
+}
+async function restoreScreen() {
+  const t = (await db.ref('orgbackup/trash').once('value')).val() || {};
+  const list = Object.entries(t).sort((a, b) => b[1].at - a[1].at), bin = S.bin || [], when = x => x ? new Date(x).toLocaleString('en-IN') : '';
+  const row = (title, sub, attr) => `<div class="obr"><b>${esc(title)}</b><br><small>${esc(sub)}</small><br><button type="button" ${attr}>↩ Restore</button></div>`;
+  sheet(`<h3>Restore deleted data</h3><h4>Organisations and books</h4>${list.map(([k, x]) => row(`${x.kind}: ${x.name}`, `Deleted ${when(x.at)} by ${x.by}`, `data-k="${esc(k)}"`)).join('') || '<p>Nothing deleted yet</p>'}
+  <h4>Deleted entries (recycle bin)</h4>${bin.map((e, i) => { const v = e.items?.[0] || {}; return row(`${v.id || 'Entry'} · ₹ ${fmt(v.amt || 0)}`, `${v.date ? displayDate(v.date) : ''} ${v.nar || ''}`, `data-i="${i}"`); }).join('') || '<p>Recycle bin is empty</p>'}
+  <h4>Server copies (adds only what is missing)</h4><button type="button" data-a="latest">↩ From last full backup</button><button type="button" data-a="deleted">↩ From copy made before last delete</button>`, async (b, d) => {
+    let n = 0;
+    if (b.dataset.i !== undefined) { const e = bin[+b.dataset.i]; n = addBack({vouchers: e.items}); bin.splice(+b.dataset.i, 1); save(); }
+    else if (b.dataset.k) { const x = t[b.dataset.k]; n = await restore(JSON.parse(x.data)); await db.ref('orgbackup/trash/' + b.dataset.k).remove(); }
+    else { const v = (await db.ref('orgbackup/' + b.dataset.a).once('value')).val(); if (!v) return alert('No such copy on the server'); if (!confirm('Add back everything in this copy that is missing now?')) return; n = await restore(JSON.parse(v)); }
+    alert(`Restored ${n} records`); done(d);
+  });
+}
+async function deleteOrg() {
+  const id = org().id, name = org().name;
+  if (id === first()) return alert('The first organisation holds your original data and cannot be deleted. You can edit its details.');
+  const mine = S.vouchers.filter(v => orgOf(v) === id).length, led = S.ledgers.filter(l => orgOf(l) === id).length;
+  if ((prompt(`This deletes "${name}" with ${led} ledgers and ${mine} entries. Type the organisation name to confirm:`) || '').trim() !== name) return alert('Not deleted');
+  await safety();
+  await trash('Organisation', name, {orgs: [orgs().find(o => o.id === id)], info: {[id]: INFO[id] || {}}, perms: Object.fromEntries(Object.entries(BR.cb?.perms || {}).map(([u, p]) => [u, Object.fromEntries(Object.entries(p).filter(([k]) => k.startsWith(id + '|')))])), ledgers: S.ledgers.filter(l => orgOf(l) === id), vouchers: S.vouchers.filter(v => orgOf(v) === id)});
+  const C = config(); C.orgs = C.orgs.filter(o => o.id !== id); Object.values(C.perms).forEach(p => Object.keys(p).forEach(k => { if (k.startsWith(id + '|')) delete p[k]; }));
+  await push(C); await db.ref('orginfo/' + id).remove(); delete INFO[id];
+  S.vouchers = S.vouchers.filter(v => orgOf(v) !== id); S.ledgers = S.ledgers.filter(l => orgOf(l) !== id);
+  localStorage.setItem('cb_org', first()); BOOK = ''; save(); document.getElementById('obar')?.remove(); document.getElementById('obV')?.remove(); brandOrg(); render(); bar(); alert('Organisation deleted');
+}
 function picker() {
-  const d = sheet(`<h3>Select Organisation</h3>${orgs().map(o => `<button type="button" data-id="${esc(o.id)}" class="${o.id === org().id ? 'on' : ''}">🏢 <b>${esc(o.name)}</b><br><small>${o.books.length} book(s) · ${M ? 'Master' : 'Member'}${INFO[o.id]?.type ? ' · ' + esc(INFO[o.id].type) : ''}</small></button>`).join('')}${M ? '<button type="button" data-a="new">+ Add new Organisation</button><button type="button" data-a="edit">✏️ Edit selected Organisation</button><button type="button" data-a="imp">⬇ Import into selected</button><button type="button" data-a="up">☁ Back up ALL organisations to server</button><button type="button" data-a="dl">💾 Download server backup</button>' : ''}`, async b => {
+  const d = sheet(`<h3>Select Organisation</h3>${orgs().map(o => `<button type="button" data-id="${esc(o.id)}" class="${o.id === org().id ? 'on' : ''}">🏢 <b>${esc(o.name)}</b><br><small>${o.books.length} book(s) · ${M ? 'Master' : 'Member'}${INFO[o.id]?.type ? ' · ' + esc(INFO[o.id].type) : ''}</small></button>`).join('')}${M ? '<button type="button" data-a="new">+ Add new Organisation</button><button type="button" data-a="edit">✏️ Edit selected Organisation</button><button type="button" data-a="imp">⬇ Import into selected</button><button type="button" data-a="delorg" style="color:#b91c1c">🗑 Delete selected Organisation</button><button type="button" data-a="rs">↩ Restore deleted data</button><button type="button" data-a="up">☁ Back up ALL organisations to server</button><button type="button" data-a="dl">💾 Download server backup</button>' : ''}`, async b => {
     if (b.dataset.id) { localStorage.setItem('cb_org', b.dataset.id); BOOK = ''; localStorage.setItem('cb_book', ''); return done(d); }
     const a = b.dataset.a;
-    if (a === 'new') { d.close(); orgForm(); } else if (a === 'edit') { d.close(); orgForm(org().id); } else if (a === 'imp') { d.close(); importSheet(); }
+    if (a === 'rs') { d.close(); await restoreScreen(); } else if (a === 'delorg') { d.close(); await deleteOrg(); } else if (a === 'new') { d.close(); orgForm(); } else if (a === 'edit') { d.close(); orgForm(org().id); } else if (a === 'imp') { d.close(); importSheet(); }
     else if (a === 'up') { await db.ref('orgbackup/latest').set(JSON.stringify({at: Date.now(), ledgers: S.ledgers, vouchers: S.vouchers, groups: S.groups, orgs: orgs(), info: INFO})); alert(`Backed up ${orgs().length} organisation(s), ${S.ledgers.length} ledgers, ${S.vouchers.length} entries`); }
     else if (a === 'dl') { const v = (await db.ref('orgbackup/latest').once('value')).val(); if (!v) return alert('No server backup yet'); const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([v])); l.download = 'all-organisations-backup.json'; l.click(); }
   });
@@ -2075,24 +2128,32 @@ render(); bar();
 
 /* ---- cash-book style keypad inside every amount box ---- */
 (() => {
-  const amount = t => t?.matches?.('input') && !t.readOnly && !t.closest('#uxCalc,#cbE') && (t.dataset.amt || /am(oun)?t|open|bal|price|rate/i.test(t.name + ' ' + t.id) || (t.closest('#ff') && t.type === 'number'));
+  const amount = t => t?.matches?.('input') && (!t.readOnly || t.dataset.amt) && !t.disabled && !t.closest('#uxCalc,#cbE') && (t.dataset.amt || /am(oun)?t|open|bal|price|rate/i.test(t.name + ' ' + t.id) || (t.closest('#ff') && t.type === 'number'));
   const calc = s => { s = s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/([\d.]+)%/g, '($1/100)'); if (!/^[\d.+\-*/() ]+$/.test(s) || /\*\*|\/\//.test(s)) return NaN; try { return Math.round(Function('return ' + s)() * 100) / 100; } catch (e) { return NaN; } };
   let box = null;
   const pad = document.createElement('div'), out = document.createElement('div');
   pad.id = 'kp'; out.id = 'kpR';
   pad.innerHTML = ['AC', '%', '÷', '⌫', '1', '2', '3', '×', '4', '5', '6', '−', '7', '8', '9', '+', '.', '0', '=', '→'].map(k => `<button type="button" data-k="${k}">${k}</button>`).join('');
   const st = document.createElement('style');
-  st.textContent = '#kp{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;background:#fff;box-shadow:0 -4px 18px #0004;z-index:2147483000}#kp button{padding:11px 0;border:0;border-radius:8px;font-size:20px;background:#f1f1f7;color:#1f1f2b}#kp button:nth-child(4n),#kp button:nth-child(2),#kp button:nth-child(3){background:#e0e7ff;color:#4f46e5}#kp button:last-child{background:#4f46e5;color:#fff}#kpR{font-size:16px;font-weight:700;color:#1f1f2b;background:#eef;border-radius:8px;padding:4px 10px}#kpR:empty{display:none}';
+  st.textContent = '#kp{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;background:#fff;box-shadow:0 -4px 18px #0004;z-index:2147483000}#kp button{padding:11px 0;border:0;border-radius:8px;font-size:25px;font-weight:800;background:#f1f1f7;color:#1f1f2b}#kp button:nth-child(4n),#kp button:nth-child(2),#kp button:nth-child(3){background:#e0e7ff;color:#4f46e5}#kp button:last-child{background:#4f46e5;color:#fff}#kpR{font-size:16px;font-weight:700;color:#1f1f2b;background:#eef;border-radius:8px;padding:4px 10px}#kpR:empty{display:none}';
   document.head.appendChild(st);
   const emit = () => ['input', 'change'].forEach(n => box.dispatchEvent(new Event(n, {bubbles: true})));
   const show = () => { const r = calc(box.value); out.textContent = /[^\d.]/.test(box.value) && !isNaN(r) ? '= ' + r : ''; };
   function close() { if (!box) return; const r = calc(box.value || ''); if (!isNaN(r) && String(r) !== box.value) { box.value = r; emit(); } box = null; pad.remove(); out.remove(); }
-  function open(t) {
-    if (box === t) return; close(); box = t;
-    if (t.type === 'number') t.type = 'text'; t.dataset.amt = 1; t.inputMode = 'none';
-    (t.closest('dialog[open]') || document.body).appendChild(pad); t.after(out); show(); t.scrollIntoView({block: 'center'});
+  /* Enter: fill the amount, close the keypad, move to the next step */
+  function next() {
+    const t = box; close(); t.blur();
+    const area = t.closest('form, dialog') || document.body;
+    const all = [...area.querySelectorAll('input:not([type=hidden]):not([type=file]), select, textarea, button[type=submit], .vh-save')].filter(x => !x.disabled && x.getClientRects().length);
+    const to = all[all.indexOf(t) + 1] || area.querySelector('button[type=submit], .vh-save') || document.querySelector('.vh-save');
+    if (to) { to.focus(); to.scrollIntoView({block: 'center'}); }
   }
-  const quiet = () => document.querySelectorAll('input').forEach(t => { if (amount(t) && t.inputMode !== 'none') t.inputMode = 'none'; });
+  function open(t) {
+    if (box === t && pad.isConnected && pad.offsetParent !== undefined && pad.getClientRects().length) return; if (box !== t) close(); box = t; lock(t);
+        (t.closest('dialog[open]') || document.body).appendChild(pad); t.after(out); show(); t.scrollIntoView({block: 'center'});
+  }
+  const lock = t => { if (t.type === 'number') t.type = 'text'; t.dataset.amt = 1; t.readOnly = true; t.inputMode = 'none'; };
+  const quiet = () => document.querySelectorAll('input').forEach(t => { if (amount(t) && !t.readOnly) lock(t); });
   new MutationObserver(() => { if (box && !box.isConnected) { box = null; pad.remove(); out.remove(); } quiet(); }).observe(document.body, {childList: true, subtree: true}); quiet();
   document.addEventListener('focusin', e => { if (amount(e.target)) open(e.target); });
   document.addEventListener('click', e => { if (amount(e.target)) open(e.target); });
@@ -2100,9 +2161,27 @@ render(); bar();
   pad.addEventListener('pointerdown', e => e.preventDefault());
   pad.addEventListener('click', e => {
     const k = e.target.dataset.k; if (!k || !box) return;
-    if (k === '→') return close();
+    if (k === '→') return next();
     if (k === '=') { const r = calc(box.value); if (!isNaN(r)) { box.value = r; emit(); } return show(); }
     box.value = k === 'AC' ? '' : k === '⌫' ? box.value.slice(0, -1) : box.value + k; show();
     if (!isNaN(+box.value)) emit();
   });
+})();
+
+/* search popups move above the phone keyboard, and one tap selects */
+(() => {
+  let dlg = null;
+  const search = t => t?.matches?.('input[type=search], input[type=text], input:not([type])') && !t.readOnly && t.closest('dialog[open]') && !t.closest('#ff, .ob, #cbE, #uxCalc, form');
+  const fit = () => { if (!dlg?.open) return; const h = window.visualViewport?.height || innerHeight; Object.assign(dlg.style, {marginTop: '4px', marginBottom: 'auto', maxHeight: (h - 8) + 'px', overflowY: 'auto'}); };
+  document.addEventListener('focusin', e => { if (search(e.target)) { dlg = e.target.closest('dialog'); fit(); e.target.scrollIntoView({block: 'start'}); } });
+  window.visualViewport?.addEventListener('resize', fit);
+  document.addEventListener('pointerdown', e => { const a = document.activeElement; if (search(a) && a.closest('dialog').contains(e.target) && !e.target.closest('input, select, textarea')) e.preventDefault(); }, true);
+})();
+
+/* a tap on an amount box never focuses it, so the phone keyboard has no chance to open */
+(() => {
+  const box = t => t?.matches?.('input[data-amt]') && !t.closest('#cbE');
+  const stop = e => { if (!box(e.target)) return; e.preventDefault(); if (e.type !== 'mousedown') { document.activeElement?.blur?.(); e.target.click(); } };
+  document.addEventListener('touchend', stop, {capture: true, passive: false});
+  document.addEventListener('mousedown', stop, true);
 })();
