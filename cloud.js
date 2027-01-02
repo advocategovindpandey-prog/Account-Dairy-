@@ -1987,25 +1987,108 @@ function importLedgers() {
     save(); alert('Imported'); done(d);
   });
 }
+/* ---- v31 inventory: items, purchase / sale, processing batches, stock ---- */
+const INV = {data: {items: {}, moves: {}}, ref: null, key: ''};
+function invLoad() {
+  const id = org().id; if (INV.key === id) return; INV.ref?.off(); INV.key = id; INV.data = {items: {}, moves: {}};
+  INV.ref = db.ref('inventory/' + id);
+  INV.ref.on('value', s => { INV.data = {items: {}, moves: {}, ...(s.val() || {})}; if (document.getElementById('inv')) invDraw(); }, () => {});
+}
+const UNITS = ['Kg', 'Quintal', 'Ton', 'Gram', 'Bag', 'Piece', 'Litre', 'Box'], F2 = {period: 'all'};
+const invSave = (path, val) => INV.ref.child(path).set(val).catch(e => alert('Not saved: ' + e.message + '\nPublish the new rules.'));
+const item = i => INV.data.items[i] || {name: '?', unit: ''};
+const opt = (list, v) => list.map(([a, b]) => `<option value="${esc(a)}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('');
+const itemOpts = v => opt([['', 'Select item'], ...Object.entries(INV.data.items).map(([i, x]) => [i, `${x.name} (${x.unit})`])], v);
+function invRows() {
+  const now = new Date(), ym = d => d.toISOString().slice(0, 7), month = n => ym(new Date(Date.UTC(now.getFullYear(), now.getMonth() + n, 1)));
+  return Object.entries(INV.data.moves).map(([id, m]) => ({id, ...m, lines: [...(m.in || []).map(l => ({...l, dir: 1})), ...(m.out || []).map(l => ({...l, dir: -1}))]}))
+    .filter(m => m.book === book() && (F2.period === 'all' || (F2.period === 'custom' ? (!F2.from || m.date >= F2.from) && (!F2.to || m.date <= F2.to) : m.date.startsWith(month({this: 0, last: -1, next: 1}[F2.period])))) && (!F2.type || m.type === F2.type) && (!F2.party || m.party === F2.party) && (!F2.status || m.status === F2.status)
+      && m.lines.some(l => (!F2.item || l.item === F2.item) && (!F2.group || item(l.item).group === F2.group))).sort((a, b) => b.date.localeCompare(a.date));
+}
+function invDraw() {
+  const d = document.getElementById('inv'), rows = invRows(), tot = {};
+  rows.forEach(m => m.lines.forEach(l => { if ((F2.item && l.item !== F2.item && m.type !== 'Processing') || (F2.group && item(l.item).group !== F2.group)) return; const t = tot[l.item] ??= [0, 0]; t[l.dir > 0 ? 0 : 1] += +l.qty; }));
+  const parties = [...new Set(Object.values(INV.data.moves).map(m => m.party).filter(Boolean))], groups = [...new Set(Object.values(INV.data.items).map(x => x.group).filter(Boolean))];
+  const sel = (k, n, list) => `<label>${n}<select data-f="${k}">${opt(list, F2[k] || '')}</select></label>`, all = a => [['', 'All'], ...a.map(x => [x, x])];
+  const line = l => `${item(l.item).name}: ${l.qty} ${item(l.item).unit}`;
+  d.querySelector('#invB').innerHTML = `<details><summary>Filters</summary>${sel('period', 'Period', [['all', 'All time'], ['this', 'This month'], ['last', 'Last month'], ['next', 'Next month'], ['custom', 'Custom']])}<label>From<input type="date" data-f="from" value="${F2.from || ''}"></label><label>To<input type="date" data-f="to" value="${F2.to || ''}"></label>
+  ${sel('item', 'Item', [['', 'All'], ...Object.entries(INV.data.items).map(([i, x]) => [i, x.name])])}${sel('group', 'Item group', all(groups))}${sel('type', 'Entry type', all(['Purchase', 'Sale', 'Processing']))}${sel('status', 'Processing status', all(['In process', 'Completed']))}${sel('party', 'Party / ledger', all(parties))}</details>
+  <table><tr><th>Item</th><th>In</th><th>Out / used</th><th>Net</th></tr>${Object.entries(tot).map(([i, [a, b]]) => `<tr data-item="${esc(i)}"><td><u>${esc(item(i).name)}</u> <small>${esc(item(i).unit)}</small></td><td>${+a.toFixed(3)}</td><td>${+b.toFixed(3)}</td><td><b>${+(a - b).toFixed(3)}</b></td></tr>`).join('')}</table>
+  ${rows.map(m => { const used = (m.out || []).reduce((a, l) => a + +l.qty, 0), made = (m.in || []).reduce((a, l) => a + +l.qty, 0); return `<div class="obr"><b>${esc(m.type)}</b> · ${displayDate(m.date)} ${m.bill ? '· Bill ' + esc(m.bill) : ''} ${m.status ? `· <b>${esc(m.status)}</b>` : ''}<br>${m.party ? esc(m.party) + '<br>' : ''}${m.out?.length ? 'Used / sold: ' + esc(m.out.map(line).join(', ')) + '<br>' : ''}${m.in?.length ? 'Received / made: ' + esc(m.in.map(line).join(', ')) + '<br>' : ''}${m.type === 'Processing' && used && made ? `<small>Yield ${(made / used * 100).toFixed(1)}% · loss ${+(used - made).toFixed(3)}</small><br>` : ''}<button type="button" data-edit="${esc(m.id)}">Open / Edit</button></div>`; }).join('') || '<p>No entries</p>'}`;
+}
+function invEntry(type, id) {
+  const m = id ? INV.data.moves[id] : {type, date: today(), in: [], out: []};
+  if (!id && !may('add')) return alert('You do not have permission to add');
+  if (!Object.keys(INV.data.items).length) return alert('Add an item first');
+  const row = (side, l = {}) => `<div class="obl" data-s="${side}"><select>${itemOpts(l.item)}</select><input name="qtyamount" placeholder="Qty" value="${l.qty ?? ''}" style="width:90px"></div>`;
+  const side = (s, t) => `<h4>${t}</h4><div id="s_${s}">${(m[s]?.length ? m[s] : [{}]).map(l => row(s, l)).join('')}</div><button type="button" data-a="row" data-side="${s}">+ Item</button>`;
+  const ledgers = S.ledgers.filter(l => orgOf(l) === org().id).map(l => l.name);
+  const d = sheet(`<h3>${esc(m.type)}</h3><label>Date<input type="date" id="iD" value="${m.date}"></label><label>Bill / voucher no.<input id="iB" value="${esc(m.bill || '')}"></label><label>Party / ledger<select id="iP">${opt([['', 'None'], ...ledgers.map(n => [n, n])], m.party || '')}</select></label>
+  ${m.type !== 'Purchase' ? side('out', m.type === 'Sale' ? 'Items sold' : 'Raw material used') : ''}${m.type !== 'Sale' ? side('in', m.type === 'Purchase' ? 'Items purchased' : 'Goods produced') : ''}${m.type === 'Processing' ? `<label>Status<select id="iS">${opt([['In process', 'In process'], ['Completed', 'Completed']], m.status)}</select></label>` : ''}
+  <button type="button" class="on" data-a="ok">Save</button>${id && may('del') ? '<button type="button" data-a="del">🗑 Delete</button>' : ''}`, async b => {
+    const a = b.dataset.a;
+    if (a === 'row') return d.querySelector('#s_' + b.dataset.side).insertAdjacentHTML('beforeend', row(b.dataset.side));
+    if (a === 'del') { if (confirm('Delete this entry?')) { await invSave('moves/' + id, null); d.close(); } return; }
+    if (id && !may('edit')) return alert('You do not have permission to edit');
+    const read = s => [...d.querySelectorAll(`[data-s=${s}]`)].map(r => ({item: r.querySelector('select').value, qty: +r.querySelector('input').value})).filter(l => l.item && l.qty > 0);
+    const v = {type: m.type, book: m.book || book(), date: d.querySelector('#iD').value, bill: d.querySelector('#iB').value.trim(), party: d.querySelector('#iP').value, in: read('in'), out: read('out'), status: d.querySelector('#iS')?.value || null, by: me.email};
+    if (!v.date || !(v.in.length + v.out.length)) return alert('Enter the date and at least one item with quantity');
+    await invSave('moves/' + (id || uid('m')), v); d.close();
+  });
+}
+function invItem(id) {
+  const x = id ? INV.data.items[id] : {};
+  const d = sheet(`<h3>${id ? 'Edit' : 'New'} item</h3><label>Name<input id="tn" value="${esc(x.name || '')}"></label><label>Group (e.g. Raw material)<input id="tg" list="tgl" value="${esc(x.group || '')}"><datalist id="tgl"><option>Raw material<option>Processed<option>By-product</datalist></label><label>Unit<input id="tu" list="tul" value="${esc(x.unit || 'Kg')}"><datalist id="tul">${UNITS.map(u => `<option>${u}`).join('')}</datalist></label><button type="button" class="on" data-a="ok">Save</button>`, async () => {
+    const v = {name: d.querySelector('#tn').value.trim(), group: d.querySelector('#tg').value.trim(), unit: d.querySelector('#tu').value.trim()};
+    if (!v.name || !v.unit) return alert('Enter name and unit'); await invSave('items/' + (id || uid('i')), v); d.close();
+  });
+}
+function inventory() {
+  invLoad();
+  const d = document.createElement('dialog'); d.id = 'inv'; d.className = 'ob';
+  d.innerHTML = `<h3>📦 Inventory · ${esc(book())}</h3><div class="obl" style="flex-wrap:wrap"><button type="button" data-n="Purchase">+ Purchase</button><button type="button" data-n="Processing">+ Processing</button><button type="button" data-n="Sale">+ Sale</button><button type="button" data-a="item">+ Item</button></div><div id="invB"></div><button type="button" data-a="x">Close</button>`;
+  d.onchange = e => { const k = e.target.dataset.f; if (!k) return; F2[k] = e.target.value; invDraw(); d.querySelector('details').open = true; };
+  d.onclick = e => {
+    const b = e.target.closest('button'), t = e.target.closest('tr[data-item]');
+    if (t) { F2.item = t.dataset.item; return invDraw(); } if (!b) return;
+    if (b.dataset.n) invEntry(b.dataset.n); else if (b.dataset.edit) invEntry(null, b.dataset.edit); else if (b.dataset.a === 'item') invItem(F2.item); else if (b.dataset.a === 'x') d.close();
+  };
+  d.onclose = () => d.remove(); document.body.appendChild(d); d.showModal(); invDraw();
+}
+/* greeting in the header: name, role and when this person was last here */
+let prevSeen;
+function greeting() {
+  if (!me) return '';
+  const key = 'seen_' + me.uid;
+  if (prevSeen === undefined) { prevSeen = +localStorage.getItem(key) || Date.parse(me.metadata.lastSignInTime) || 0; const tick = () => document.hidden || localStorage.setItem(key, Date.now()); tick(); setInterval(tick, 30000); }
+  const name = (!M && prof?.name) || me.displayName || me.email.split('@')[0], role = M ? 'Master' : prof?.role === 'admin' ? 'Admin' : 'User';
+  const last = prevSeen ? new Date(prevSeen).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}) : 'first visit';
+  return `<div class="hi" data-a="me"><span class="spark">✦</span><div><b>Hi, ${esc(name)}</b> <i>(${role})</i><br><small><span class="dot"></span>${navigator.onLine ? 'Online' : 'Offline'} · Last seen: ${esc(last)}</small></div></div>`;
+}
 function bar() {
+  const nav = document.getElementById('nav');
+  if (nav && !document.getElementById('navBox')) { const b = document.createElement('button'); b.id = 'navBox'; b.type = 'button'; b.textContent = '⚙️ Dashboard Boxes'; b.onclick = () => { (0, eval)('drawer')(false); (0, eval)('dashSettings')(); }; nav.appendChild(b); }
   const h = document.querySelector('.dash-wrap .dash-head h2'); if (!h || h.querySelector('#obar')) return; brandOrg();
   [...h.childNodes].forEach(n => { if (n.nodeType === 3) n.remove(); });
   const x = document.createElement('span'); x.id = 'obar';
-  x.innerHTML = `<button type="button" data-a="pick" class="obt">${esc(org().name)} ▾</button><select id="obB" aria-label="Book">${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${M ? '<button type="button" data-a="menu">⋮</button><button type="button" data-a="bk">+ Book</button>' : ''}`;
-  x.onchange = e => { BOOK = e.target.value; localStorage.setItem('cb_book', BOOK); x.remove(); document.getElementById('obV')?.remove(); render(); bar(); };
-  x.onclick = async e => {
-    const a = e.target.closest('button')?.dataset.a; if (!a) return;
-    if (a === 'pick') return picker(); if (a === 'menu') return bookMenu(book());
-    const n = clean(prompt('Book name (for example Cash Book)')); if (!n) return;
-    const C = config(), o = C.orgs.find(y => y.id === org().id); if (o.books.includes(n)) return; o.books.push(n); BOOK = n; localStorage.setItem('cb_book', n);
-    try { await push(C); x.remove(); document.getElementById('obV')?.remove(); render(); bar(); } catch (err) { alert(err.message); }
+  x.innerHTML = `${greeting()}<span class="obl"><select id="obO" aria-label="Organisation">${orgs().map(o => `<option value="${esc(o.id)}" ${o.id === org().id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}${M ? '<option value="+">＋ Add organisation</option>' : ''}</select>${M ? '<button type="button" data-a="pick">⋮</button>' : ''}</span>
+  <span class="obl"><select id="obB" aria-label="Book">${M ? '<option value="+">＋ Add book</option>' : ''}${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select><button type="button" data-a="inv">📦 Inventory</button></span>
+  `;
+  const redraw = () => { x.remove(); document.getElementById('obV')?.remove(); render(); bar(); };
+  x.onchange = async e => {
+    const v = e.target.value;
+    if (v !== '+') { if (e.target.id === 'obO') { localStorage.setItem('cb_org', v); BOOK = ''; localStorage.setItem('cb_book', ''); } else { BOOK = v; localStorage.setItem('cb_book', v); } return redraw(); }
+    if (e.target.id === 'obO') { redraw(); return orgForm(); }
+    const n = clean(prompt('Book name')), C = config(), o = C.orgs.find(y => y.id === org().id);
+    if (n && !o.books.includes(n)) { o.books.push(n); BOOK = n; localStorage.setItem('cb_book', n); try { await push(C); } catch (err) { alert(err.message); } }
+    redraw();
   };
-  h.appendChild(x);
-  h.insertAdjacentHTML('afterend', '<small id="obV" style="opacity:.7">v30</small>');
+  x.onclick = e => { const a = e.target.closest('button,.hi')?.dataset.a; if (a === 'pick') picker(); else if (a === 'inv') inventory(); else if (a === 'me') document.getElementById('cBadge')?.click(); };
+  h.appendChild(x); h.insertAdjacentHTML('afterend', '<small id="obV" style="opacity:.7">v32</small>');
 }
 window.orgSettings = () => { try { (0, eval)('drawer')(false); } catch (e) {} picker(); };
 const obCss = document.createElement('style');
-obCss.textContent = '.dash-head h2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#obar{display:contents}#obar button,#obar select{font:inherit;font-size:15px;font-weight:700;border:1px solid #ffffff88;border-radius:10px;background:#ffffff22;color:#fff;padding:7px 10px;max-width:100%}#obar .obt{font-size:21px}#obar option{color:#111}';
+obCss.textContent = '.hi{display:flex;gap:10px;align-items:center;margin:8px 0;padding:11px 14px;border-radius:16px;background:linear-gradient(120deg,#1e1b4bcc,#5b21b6cc,#0e7490cc);border:1px solid #a5b4fc66;box-shadow:0 0 18px #818cf866;font-size:16px;font-weight:400;line-height:1.5;cursor:pointer}.hi b{font-size:19px}.hi i{font-style:normal;color:#c7d2fe;font-size:14px}.hi small{font-size:12px;opacity:.9}.spark{font-size:26px;color:#67e8f9;text-shadow:0 0 10px #67e8f9}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:5px}body:has(.dash-wrap) #cBadge,body:has(.dash-wrap) #cOut,.dash-tools{display:none!important}.dash-head h2{display:block!important}#obar{display:block!important}#obar>.obl{margin:8px 0}#obar select{flex:1;min-width:0}#inv table{table-layout:fixed;width:100%;border-collapse:collapse;font-size:13px}#inv td,#inv th{border:1px solid #ccd;padding:5px}#kp button{font-family:system-ui,sans-serif!important;font-weight:900!important;font-size:27px!important;color:#000}#kp button:last-child{color:#fff}.dash-head h2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#obar{display:contents}#obar button,#obar select{font:inherit;font-size:15px;font-weight:700;border:1px solid #ffffff88;border-radius:10px;background:#ffffff22;color:#fff;padding:7px 10px;max-width:100%}#obar .obt{font-size:21px}#obar option{color:#111}';
 document.head.appendChild(obCss);
 /* ---- v25: organisation switcher at the top, details form, import, full backup ---- */
 let INFO = {};
@@ -2083,10 +2166,10 @@ async function deleteOrg() {
   localStorage.setItem('cb_org', first()); BOOK = ''; save(); document.getElementById('obar')?.remove(); document.getElementById('obV')?.remove(); brandOrg(); render(); bar(); alert('Organisation deleted');
 }
 function picker() {
-  const d = sheet(`<h3>Select Organisation</h3>${orgs().map(o => `<button type="button" data-id="${esc(o.id)}" class="${o.id === org().id ? 'on' : ''}">🏢 <b>${esc(o.name)}</b><br><small>${o.books.length} book(s) · ${M ? 'Master' : 'Member'}${INFO[o.id]?.type ? ' · ' + esc(INFO[o.id].type) : ''}</small></button>`).join('')}${M ? '<button type="button" data-a="new">+ Add new Organisation</button><button type="button" data-a="edit">✏️ Edit selected Organisation</button><button type="button" data-a="imp">⬇ Import into selected</button><button type="button" data-a="delorg" style="color:#b91c1c">🗑 Delete selected Organisation</button><button type="button" data-a="rs">↩ Restore deleted data</button><button type="button" data-a="up">☁ Back up ALL organisations to server</button><button type="button" data-a="dl">💾 Download server backup</button>' : ''}`, async b => {
+  const d = sheet(`<h3>Select Organisation</h3>${orgs().map(o => `<button type="button" data-id="${esc(o.id)}" class="${o.id === org().id ? 'on' : ''}">🏢 <b>${esc(o.name)}</b><br><small>${o.books.length} book(s) · ${M ? 'Master' : 'Member'}${INFO[o.id]?.type ? ' · ' + esc(INFO[o.id].type) : ''}</small></button>`).join('')}${M ? '<button type="button" data-a="new">+ Add new Organisation</button><button type="button" data-a="edit">✏️ Edit selected Organisation</button><button type="button" data-a="imp">⬇ Import into selected</button><button type="button" data-a="bm">📚 Book options (rename, members, delete)</button><button type="button" data-a="delorg" style="color:#b91c1c">🗑 Delete selected Organisation</button><button type="button" data-a="rs">↩ Restore deleted data</button><button type="button" data-a="up">☁ Back up ALL organisations to server</button><button type="button" data-a="dl">💾 Download server backup</button>' : ''}`, async b => {
     if (b.dataset.id) { localStorage.setItem('cb_org', b.dataset.id); BOOK = ''; localStorage.setItem('cb_book', ''); return done(d); }
     const a = b.dataset.a;
-    if (a === 'rs') { d.close(); await restoreScreen(); } else if (a === 'delorg') { d.close(); await deleteOrg(); } else if (a === 'new') { d.close(); orgForm(); } else if (a === 'edit') { d.close(); orgForm(org().id); } else if (a === 'imp') { d.close(); importSheet(); }
+    if (a === 'bm') { d.close(); bookMenu(book()); } else if (a === 'rs') { d.close(); await restoreScreen(); } else if (a === 'delorg') { d.close(); await deleteOrg(); } else if (a === 'new') { d.close(); orgForm(); } else if (a === 'edit') { d.close(); orgForm(org().id); } else if (a === 'imp') { d.close(); importSheet(); }
     else if (a === 'up') { await db.ref('orgbackup/latest').set(JSON.stringify({at: Date.now(), ledgers: S.ledgers, vouchers: S.vouchers, groups: S.groups, orgs: orgs(), info: INFO})); alert(`Backed up ${orgs().length} organisation(s), ${S.ledgers.length} ledgers, ${S.vouchers.length} entries`); }
     else if (a === 'dl') { const v = (await db.ref('orgbackup/latest').once('value')).val(); if (!v) return alert('No server backup yet'); const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([v])); l.download = 'all-organisations-backup.json'; l.click(); }
   });
@@ -2178,10 +2261,13 @@ render(); bar();
   document.addEventListener('pointerdown', e => { const a = document.activeElement; if (search(a) && a.closest('dialog').contains(e.target) && !e.target.closest('input, select, textarea')) e.preventDefault(); }, true);
 })();
 
-/* a tap on an amount box never focuses it, so the phone keyboard has no chance to open */
+/* amount boxes can never take focus, so the phone keyboard has nothing to open for */
 (() => {
-  const box = t => t?.matches?.('input[data-amt]') && !t.closest('#cbE');
-  const stop = e => { if (!box(e.target)) return; e.preventDefault(); if (e.type !== 'mousedown') { document.activeElement?.blur?.(); e.target.click(); } };
-  document.addEventListener('touchend', stop, {capture: true, passive: false});
-  document.addEventListener('mousedown', stop, true);
+  const isAmt = t => t?.matches?.('input[data-amt]') && !t.closest('#cbE');
+  const native = HTMLInputElement.prototype.focus;
+  HTMLInputElement.prototype.focus = function (...a) { if (!isAmt(this)) return native.apply(this, a); document.activeElement?.blur?.(); this.click(); };
+  const lock = () => document.querySelectorAll('input[data-amt]').forEach(t => { if (isAmt(t)) { if (t.style.pointerEvents !== 'none') t.style.pointerEvents = 'none'; t.tabIndex = -1; t.autocomplete = 'off'; if (document.activeElement === t) t.blur(); } });
+  new MutationObserver(lock).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-amt']}); lock();
+  /* a tap lands on the box around the input */
+  document.addEventListener('click', e => { if (e.target.matches?.('input')) return; const t = e.target.querySelector?.(':scope > input[data-amt]'); if (t && isAmt(t)) { document.activeElement?.blur?.(); t.click(); } });
 })();
