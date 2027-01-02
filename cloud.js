@@ -1941,7 +1941,7 @@ function sheet(html, onClick) {
   d.onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'x') return d.close(); try { await onClick(b, d); } catch (x) { alert(x.message); } };
   d.onclose = () => d.remove(); document.body.appendChild(d); d.showModal(); return d;
 }
-const done = d => { d.close(); document.getElementById('obar')?.remove(); render(); bar(); };
+const done = d => { d.close(); brandOrg(); document.getElementById('obar')?.remove(); render(); bar(); };
 async function members(name) {
   const C = config(), o = C.orgs.find(x => x.id === org().id), k = o.id + '|' + name;
   const users = (await db.ref('users').once('value')).val() || {};
@@ -1986,7 +1986,7 @@ function importLedgers() {
 }
 function bar() {
   const w = document.querySelector('.dash-wrap'); if (!w || document.getElementById('obar')) return;
-  const x = document.createElement('div'); x.id = 'obar'; x.className = 'obr';
+  const x = document.createElement('div'); x.id = 'obar'; x.className = 'obr'; brandOrg();
   x.innerHTML = `<button type="button" data-a="pick" class="obp">🏢 <b>${esc(org().name)}</b> ▾<br><small>Tap to switch organisation</small></button><span class="obl"><select id="obB">${myBooks().map(b => `<option ${b === book() ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>${M ? '<button type="button" data-a="menu">⋮</button><button type="button" data-a="bk">+ Book</button>' : ''}</span>`;
   x.onchange = e => { BOOK = e.target.value; localStorage.setItem('cb_book', BOOK); x.remove(); render(); bar(); };
   x.onclick = async e => {
@@ -2002,11 +2002,23 @@ function bar() {
 let INFO = {};
 auth.onAuthStateChanged(u => u && db.ref('orginfo').on('value', x => { INFO = x.val() || {}; document.getElementById('obar')?.remove(); bar(); }, () => {}));
 const FIELDS = [['name', 'Organisation name *'], ['type', 'Organisation type'], ['address', 'Address'], ['phone', 'Phone number'], ['email', 'Email'], ['gst', 'GST number']];
+/* the app's report header reads the global `org`: fill it from the selected organisation */
+const appOrg = (0, eval)('org'), baseOrg = {...appOrg};
+function brandOrg() {
+  const id = org().id, x = INFO[id] || {};
+  for (const k of ['type', 'address', 'phone', 'email', 'gstin', 'logo', 'name']) appOrg[k] = (id === first() ? baseOrg[k] : '') || '';
+  Object.assign(appOrg, x.gst !== undefined ? {gstin: x.gst} : {}, Object.fromEntries(['type', 'address', 'phone', 'email', 'logo'].filter(k => x[k] !== undefined).map(k => [k, x[k]])));
+  if (id !== first() || x.type !== undefined) appOrg.name = orgs().find(o => o.id === id).name;
+}
+const head = () => appOrg.name ? `<div class="report-head" style="display:flex;gap:12px;align-items:center;margin-bottom:10px">${/^data:image\//.test(appOrg.logo || '') ? `<img src="${esc(appOrg.logo)}" alt="logo" style="height:64px;max-width:120px;object-fit:contain">` : ''}<div><b style="font-size:18px">${esc(appOrg.name)}</b><div>${esc(appOrg.address || '')}</div><div>${esc([appOrg.phone, appOrg.email, appOrg.gstin && 'GSTIN: ' + appOrg.gstin].filter(Boolean).join(' · '))}</div></div></div>` : '';
+const build = window.ppBuild;
+if (build) window.ppBuild = function () { brandOrg(); const P = (0, eval)('PS'); if (P?.base && !P.base.includes('class="report-head"')) P.base = head() + P.base; return build.apply(this, arguments); };
+const shrinkLogo = file => createImageBitmap(file).then(im => { const k = Math.min(1, 220 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/png'); });
 function orgForm(id) {
-  const old = id ? {...INFO[id], name: orgs().find(o => o.id === id).name} : {};
-  const d = sheet(`<h3>${id ? 'Edit' : 'New'} Organisation</h3>${FIELDS.map(([k, n]) => `<label>${n}<input name="${k}" value="${esc(old[k] || '')}" ${k === 'type' ? 'list="otypes"' : ''} type="${k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'}"></label>`).join('')}<datalist id="otypes">${['Hospital', 'School', 'Shop', 'Firm', 'Office', 'Home'].map(t => `<option>${t}</option>`).join('')}</datalist><button type="button" class="on" data-a="ok">Save</button>`, async () => {
+  const old = id ? {...(id === first() ? {...baseOrg, gst: baseOrg.gstin} : {}), ...INFO[id], name: orgs().find(o => o.id === id).name} : {};
+  const d = sheet(`<h3>${id ? 'Edit' : 'New'} Organisation</h3>${FIELDS.map(([k, n]) => `<label>${n}<input name="${k}" value="${esc(old[k] || '')}" ${k === 'type' ? 'list="otypes"' : ''} type="${k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'}"></label>`).join('')}<label>Logo<input type="file" name="logo" accept="image/*"></label><img id="lg" src="${esc(old.logo || '')}" ${old.logo ? '' : 'hidden'} style="max-height:80px"><datalist id="otypes">${['Hospital', 'School', 'Shop', 'Firm', 'Office', 'Home'].map(t => `<option>${t}</option>`).join('')}</datalist><button type="button" class="on" data-a="ok">Save</button>`, async () => {
     const val = Object.fromEntries(FIELDS.map(([k]) => [k, d.querySelector(`[name=${k}]`).value.trim()]));
-    val.name = clean(val.name); val.gst = val.gst.toUpperCase();
+    val.logo = logo; val.name = clean(val.name); val.gst = val.gst.toUpperCase();
     if (!val.name) return alert('Enter the organisation name');
     const C = config(), key = id || uid('o'), {name, ...info} = val;
     if (id) C.orgs.find(o => o.id === id).name = name; else C.orgs.push({id: key, name, code: orgs()[0].code, books: ['Main Book']});
@@ -2014,6 +2026,8 @@ function orgForm(id) {
     if (!id) { const g = gdesc('cash'), cash = S.ledgers.find(l => g.includes(l.group)); if (cash) S.ledgers.push({...cash, id: uid('l'), org: key, open: 0}); localStorage.setItem('cb_org', key); BOOK = ''; save(); }
     done(d); if (!id) importSheet();
   });
+  let logo = old.logo || '';
+  d.querySelector('[name=logo]').onchange = e => shrinkLogo(e.target.files[0]).then(u => { logo = u; const i = d.querySelector('#lg'); i.src = u; i.hidden = false; }).catch(() => alert('Could not read this image'));
 }
 function picker() {
   const d = sheet(`<h3>Select Organisation</h3>${orgs().map(o => `<button type="button" data-id="${esc(o.id)}" class="${o.id === org().id ? 'on' : ''}">🏢 <b>${esc(o.name)}</b><br><small>${o.books.length} book(s) · ${M ? 'Master' : 'Member'}${INFO[o.id]?.type ? ' · ' + esc(INFO[o.id].type) : ''}</small></button>`).join('')}${M ? '<button type="button" data-a="new">+ Add new Organisation</button><button type="button" data-a="edit">✏️ Edit selected Organisation</button><button type="button" data-a="imp">⬇ Import into selected</button><button type="button" data-a="up">☁ Back up ALL organisations to server</button><button type="button" data-a="dl">💾 Download server backup</button>' : ''}`, async b => {
